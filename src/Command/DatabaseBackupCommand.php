@@ -48,6 +48,8 @@ class DatabaseBackupCommand extends Command
 {
     /** Enough history to notice a problem a week late; each dump is ~70 KB gzipped. */
     private const DEFAULT_KEEP = 14;
+    /** An empty database still dumps to several KB; anything smaller is a failed dump. */
+    private const MIN_DUMP_BYTES = 1024;
 
     public function __construct(
         private Connection $connection,
@@ -111,6 +113,11 @@ class DatabaseBackupCommand extends Command
         // /root, which is mode 700, so the `sudo -u www-data` line spawned pg_dump from a
         // directory www-data cannot chdir into: `posix_spawn() failed: Permission denied`,
         // every night, while the same command run by hand from anywhere else succeeded.
+        // pipefail: without it the pipeline reports gzip's exit code, so a pg_dump that died
+        // (23.11–30.11: a table owned by postgres, not the app user) still "succeeded" and
+        // left a 20-byte gzip of nothing, which was sent out every night as the backup.
+        $command = 'bash -o pipefail -c ' . escapeshellarg($command);
+
         $process = Process::fromShellCommandline($command, $this->projectDir, [
             'PGPASSWORD' => (string)($params['password'] ?? ''),
             'BACKUP_PASSPHRASE' => $passphrase,
@@ -118,10 +125,22 @@ class DatabaseBackupCommand extends Command
 
         $process->run();
 
-        if (!$process->isSuccessful() || !is_file($path) || filesize($path) === 0) {
+        if (!$process->isSuccessful() || !is_file($path) || filesize($path) < self::MIN_DUMP_BYTES) {
             @unlink($path);
             $io->error('pg_dump failed: ' . trim($process->getErrorOutput()));
             $this->logger->error('db:backup failed', ['error' => $process->getErrorOutput()]);
+
+            // A failed nightly dump must be loud: silence looked like "the backup came" for a week.
+            if (!$input->getOption('no-send') && $this->backupChatId !== '') {
+                try {
+                    $this->bot->sendMessage(
+                        text: "⚠️ Бекап бази НЕ зроблено.\n\n" . mb_substr(trim($process->getErrorOutput()), 0, 500),
+                        chat_id: (int)$this->backupChatId,
+                    );
+                } catch (\Throwable $e) {
+                    $this->logger->error('db:backup failure alert not sent', ['error' => $e->getMessage()]);
+                }
+            }
 
             return Command::FAILURE;
         }
