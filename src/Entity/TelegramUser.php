@@ -84,8 +84,8 @@ class TelegramUser
      * name is a different fact about the same person, and the ОСББ needs both — one to
      * match a квитанція, the other to match a message.
      *
-     * The bot never writes here: `initUser()` fills the Telegram fields once, on creation,
-     * and touches nothing but `chat_id` afterwards. This is filled by hand until the
+     * The bot never writes here: `initUser()` keeps only the Telegram fields (username,
+     * first/last name, chat_id) in step with Telegram. This is filled by hand until the
      * accountant's registry file arrives, and that file will land in this column.
      */
     #[ORM\Column(length: 180, nullable: true)]
@@ -280,6 +280,49 @@ class TelegramUser
         $this->username = $username;
 
         return $this;
+    }
+
+    /**
+     * Bring username / first_name / last_name in line with what Telegram reports now.
+     *
+     * Until 03.12.2026 these were written once, on the first /start, and never again: 166
+     * of 317 linked residents carried an empty or stale @username, so the panel search by
+     * @username missed them, and the «✍️ Написати» link of a service offer could point at
+     * a handle its author had since given up — and somebody else may have taken.
+     *
+     * Display and search only. Nothing grants access, links a flat or identifies an
+     * admin/guard by these fields — that is telegram_id and the confirmed phone.
+     *
+     * A missing username or last_name means the person has none (Telegram omits empty
+     * optional fields), so the stale value is cleared. A missing first_name is not a
+     * removal — Telegram always sends one — so it keeps what is stored.
+     *
+     * @return array<string, array{0: ?string, 1: ?string}> field => [old, new], only what changed
+     */
+    public function syncTelegramNames(?string $username, ?string $firstName, ?string $lastName): array
+    {
+        $clean = static function (?string $value): ?string {
+            $value = $value === null ? '' : trim($value);
+
+            return $value === '' ? null : $value;
+        };
+
+        $username = $clean($username === null ? null : ltrim(trim($username), '@'));
+        $firstName = $clean($firstName) ?? ($this->first_name ?? null);
+        $lastName = $clean($lastName);
+
+        $changes = [];
+
+        foreach (['username' => $username, 'first_name' => $firstName, 'last_name' => $lastName] as $field => $new) {
+            $old = $this->{$field} ?? null;
+
+            if ($old !== $new) {
+                $this->{$field} = $new;
+                $changes[$field] = [$old, $new];
+            }
+        }
+
+        return $changes;
     }
 
     public function getLanguageCode(): string
