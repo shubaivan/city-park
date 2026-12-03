@@ -2267,6 +2267,37 @@ env `WEBHOOK_SECRET` holds the same value, and empty means not checked.
   `setWebhook` without it. Use `bot:webhook:update`, which passes the secret; a `setWebhook`
   without it makes Telegram drop the header and `/hook` refuse everything.
 
+## Telegram @username and name stay current (03.12.2026)
+
+Until 03.12.2026 `initUser()` wrote `username` / `first_name` / `last_name` on the first
+/start only and touched nothing but `chat_id` afterwards: 166 of 317 linked residents had
+an empty or stale @username, so the panel search by @username missed them and a service
+offer's «✍️ Написати» could open a handle its author had given up.
+
+- **Every private update refreshes them** from `from` (`TelegramUser::syncTelegramNames()`),
+  keyed by telegram_id, one flush, only when something changed. A missing `username` /
+  `last_name` clears the stored one (Telegram omits what the person does not have); a
+  missing `first_name` keeps it. Group updates still touch nothing — see
+  `RequestSubscriber::privateChatSender()`. Not journalled: it is a display field.
+- **Display and search only.** Access, the flat link, chat join approval, guards and
+  complaint managers go by telegram_id and the confirmed phone, never by @username.
+  `resident-chat:ban @name` acts only when `getChat` confirms the handle is still that
+  person's, because a stored one can be stale and now belong to somebody else.
+- **One-off catch-up:** `app:telegram-users:refresh-usernames` asks `getChat(telegram_id)`
+  for everybody (≤10 requests/s, waits out a 429), prints `id, old → new` and totals
+  (changed / unchanged / unreachable). **Dry run unless `--execute`**; with it, only those
+  three columns change (plus the automatic `updated_at`) and one «Журнал дій» row holds the
+  whole old → new map. A flood-wait over 60 s is not slept through: that person counts as
+  unreachable.
+- **The users table escapes names** (`esc()` in `telegram_users.js`): a Telegram name is
+  typed by the resident and now refreshed on every message. Editing that JS means
+  `npx encore production` on the deploy.
+
+```
+sudo -u www-data php bin/console app:telegram-users:refresh-usernames --env=prod            # dry run
+sudo -u www-data php bin/console app:telegram-users:refresh-usernames --execute --env=prod  # write
+```
+
 ## Crons (prod `crontab -l`, **must run as `www-data`**)
 
 ```

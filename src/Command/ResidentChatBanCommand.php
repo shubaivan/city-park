@@ -31,7 +31,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  *
  * The person is identified the way the accountant knows them: a phone, an особовий
  * рахунок, a @username or a Telegram id — whichever is at hand when the complaint arrives.
- * Nothing is guessed: if the argument matches two people the command shows both and stops.
+ * Nothing is guessed: if the argument matches two people the command shows both and stops,
+ * and a @username is acted on only when Telegram confirms (getChat) it is still that
+ * person's — a stored one can be stale and now belong to somebody else.
  */
 #[AsCommand(
     name: 'resident-chat:ban',
@@ -97,6 +99,18 @@ class ResidentChatBanCommand extends Command
             return Command::FAILURE;
         }
 
+        // A @username in our table can be stale: the person may have dropped it and somebody
+        // else taken it. Ban by it only when Telegram confirms it is this person's handle now.
+        if (str_starts_with($needle, '@') && !$this->usernameIsCurrent($telegramId, ltrim($needle, '@'))) {
+            $io->error(sprintf(
+                '%s у базі записаний за #%d, але Telegram цього зараз не підтверджує — нікого не чіпаю. Вкажіть телефон, особовий рахунок або Telegram id.',
+                $needle,
+                (int)$user->getId(),
+            ));
+
+            return Command::FAILURE;
+        }
+
         if ($input->getOption('dry-run')) {
             $io->note('--dry-run: нічого не зроблено.');
 
@@ -136,7 +150,17 @@ class ResidentChatBanCommand extends Command
         $found = [];
 
         if (str_starts_with($needle, '@')) {
-            $found = $this->users->findBy(['username' => ltrim($needle, '@')]);
+            // Telegram usernames are case-insensitive.
+            $found = $this->em->createQueryBuilder()
+                ->select('u')
+                ->from(TelegramUser::class, 'u')
+                ->where('LOWER(u.username) = LOWER(:username)')
+                ->setParameter('username', ltrim($needle, '@'))
+                ->getQuery()->getResult();
+
+            // A @handle is a handle: never fall through to the digits rule, where «@user123456»
+            // would match somebody's особовий рахунок.
+            return array_values($found);
         }
 
         if ($found === [] && $digits !== '') {
@@ -161,6 +185,17 @@ class ResidentChatBanCommand extends Command
         }
 
         return array_values($found);
+    }
+
+    private function usernameIsCurrent(int $telegramId, string $username): bool
+    {
+        try {
+            $live = $this->bot->getChat($telegramId)?->username;
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return $live !== null && strcasecmp($live, $username) === 0;
     }
 
     private function describe(TelegramUser $user): string

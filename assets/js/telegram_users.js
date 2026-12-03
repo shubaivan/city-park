@@ -6,6 +6,13 @@ document.addEventListener("DOMContentLoaded", function () {
     let table;
     var common_defs = [];
 
+    // Same helper as schedule.js: anything a resident typed goes into the HTML as text.
+    function esc(s) {
+        return String(s).replace(/[&<>"']/g, function (c) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+        });
+    }
+
     // A repeat-offender tally: how many community block-votes an account has lost. One
     // account out of 167 has one, and there has been a single campaign ever — so as a
     // column it printed "0" on 166 rows and pushed something useful off the screen. It
@@ -179,11 +186,14 @@ document.addEventListener("DOMContentLoaded", function () {
     common_defs.push({
         "targets": 11,
         "render": function (data, type, row, meta) {
-            var telegramName = [data, row.last_name]
+            // Escaped: first/last name are whatever the person typed into Telegram, and since
+            // 03.12.2026 they are refreshed on every message — a name like «<img onerror=…>»
+            // would otherwise run in the accountant's session.
+            var telegramName = esc([data, row.last_name]
                 .filter(function (part) { return part && String(part).trim(); })
-                .join(' ');
+                .join(' '));
 
-            var registry = row.full_name && String(row.full_name).trim();
+            var registry = row.full_name && esc(String(row.full_name).trim());
 
             // ПІБ from the ОСББ registry leads when it exists — that is the name on a
             // квитанція. The Telegram name stays underneath: it is how the accountant
@@ -198,7 +208,7 @@ document.addEventListener("DOMContentLoaded", function () {
             // «Ваня, власник» reads as a sentence, «Ваня, Власник» as two labels.
             // Only a real role is shown — role is «—» for most rows, and a dash after a
             // comma is noise that would ride on every line of the table.
-            var role = row.role && String(row.role).trim();
+            var role = row.role && esc(String(row.role).trim());
             var roleSuffix = (role && role !== '—')
                 ? '<span class="text-muted">, ' + role.charAt(0).toLowerCase() + role.slice(1) + '</span>'
                 : '';
@@ -228,7 +238,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     + '<img class="tg-avatar" alt="" loading="lazy" src="' + row.avatar + '"></a>'
                 : '<span class="tg-avatar tg-initials" style="background:hsl('
                     + ((row.id * 47) % 360) + ',42%,52%)">'
-                    + (row.initials || '?') + '</span>';
+                    + esc(row.initials || '?') + '</span>';
 
             return '<div class="tg-name">' + avatar + '<div>' + names + '</div></div>';
         }

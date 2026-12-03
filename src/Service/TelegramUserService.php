@@ -21,6 +21,7 @@ class TelegramUserService
     public function initUser(array $from)
     {
         $telegramUser = new TelegramUser();
+        $renamed = false;
         $this->currentUser = $this->telegramUserRepository->getByTelegramId($from['id']);
         if (!$this->currentUser) {
             $telegramUser->setTelegramId($from['id']);
@@ -48,14 +49,29 @@ class TelegramUserService
             $this->telegramUserRepository->save($telegramUser);
 
             $this->currentUser = $telegramUser;
+        } else {
+            // Keyed by telegram_id above, never by the name: the name is what changes.
+            $renamed = $this->currentUser->syncTelegramNames(
+                self::stringOrNull($from['username'] ?? null),
+                self::stringOrNull($from['first_name'] ?? null),
+                self::stringOrNull($from['last_name'] ?? null),
+            ) !== [];
         }
 
         if (isset($from['chat_id'])) {
             $this->currentUser->setChatId($from['chat_id']);
+        }
+
+        if (isset($from['chat_id']) || $renamed) {
             $this->em->flush();
         }
 
         return $this->currentUser;
+    }
+
+    private static function stringOrNull(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
     }
 
     public function savePhone(string $phone_number): void
