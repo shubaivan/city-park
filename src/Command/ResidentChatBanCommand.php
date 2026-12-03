@@ -157,6 +157,10 @@ class ResidentChatBanCommand extends Command
                 ->where('LOWER(u.username) = LOWER(:username)')
                 ->setParameter('username', ltrim($needle, '@'))
                 ->getQuery()->getResult();
+
+            // A @handle is a handle: never fall through to the digits rule, where «@user123456»
+            // would match somebody's особовий рахунок.
+            return array_values($found);
         }
 
         if ($found === [] && $digits !== '') {

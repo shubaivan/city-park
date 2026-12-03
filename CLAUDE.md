@@ -2286,7 +2286,12 @@ offer's «✍️ Написати» could open a handle its author had given up.
 - **One-off catch-up:** `app:telegram-users:refresh-usernames` asks `getChat(telegram_id)`
   for everybody (≤10 requests/s, waits out a 429), prints `id, old → new` and totals
   (changed / unchanged / unreachable). **Dry run unless `--execute`**; with it, only those
-  three columns change and one «Журнал дій» row holds the whole old → new map.
+  three columns change (plus the automatic `updated_at`) and one «Журнал дій» row holds the
+  whole old → new map. A flood-wait over 60 s is not slept through: that person counts as
+  unreachable.
+- **The users table escapes names** (`esc()` in `telegram_users.js`): a Telegram name is
+  typed by the resident and now refreshed on every message. Editing that JS means
+  `npx encore production` on the deploy.
 
 ```
 sudo -u www-data php bin/console app:telegram-users:refresh-usernames --env=prod            # dry run

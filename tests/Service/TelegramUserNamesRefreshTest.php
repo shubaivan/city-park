@@ -25,7 +25,7 @@ class TelegramUserNamesRefreshTest extends TestCase
             ->setId(7)
             ->setTelegramId('100000001')
             ->setChatId('100000001')
-            ->setPhoneNumber('380500000001')
+            ->setPhoneNumber('380000000001')
             ->setFirstName('Олена')
             ->setLastName(null)
             ->setUsername(null)
@@ -58,7 +58,7 @@ class TelegramUserNamesRefreshTest extends TestCase
 
         $this->assertSame('new_handle', $user->getUsername());
         $this->assertSame('Нова', $user->getLastName());
-        $this->assertSame('380500000001', $user->getPhoneNumber(), 'the phone is never touched');
+        $this->assertSame('380000000001', $user->getPhoneNumber(), 'the phone is never touched');
         $this->assertSame($account, $user->getAccount(), 'the flat is never touched');
     }
 

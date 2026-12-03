@@ -21,7 +21,7 @@ class TelegramNamesSyncTest extends TestCase
             ->setId(7)
             ->setTelegramId('100000001')
             ->setChatId('100000001')
-            ->setPhoneNumber('380500000001')
+            ->setPhoneNumber('380000000001')
             ->setFirstName('Олена')
             ->setLastName(null)
             ->setUsername(null)
@@ -87,7 +87,7 @@ class TelegramNamesSyncTest extends TestCase
         $this->assertSame(7, $user->getId());
         $this->assertSame('100000001', $user->getTelegramId());
         $this->assertSame('100000001', $user->getChatId());
-        $this->assertSame('380500000001', $user->getPhoneNumber());
+        $this->assertSame('380000000001', $user->getPhoneNumber());
         $this->assertSame('Тестова Олена', $user->getFullName());
         $this->assertSame('owner', $user->getRole());
         $this->assertSame($account, $user->getAccount());

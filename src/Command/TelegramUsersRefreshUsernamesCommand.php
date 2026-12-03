@@ -25,11 +25,12 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  *
  * **Dry run unless `--execute`.** It prints the diff (id, old → new) and the totals, and
  * writes nothing. With `--execute` it changes username / first_name / last_name and only
- * those, and leaves one «Журнал дій» row with the whole old → new map.
+ * those (plus the automatic `updated_at`), and leaves one «Журнал дій» row with the whole
+ * old → new map.
  *
  * Keyed by telegram_id: `getChat(telegram_id)` and the row with that telegram_id, never a
  * match by name. One request every PAUSE_MS (≤10/s, well under Telegram's limits); a 429
- * waits the `retry_after` it names and asks once more.
+ * waits the `retry_after` it names (up to MAX_RETRY_AFTER) and asks once more.
  */
 #[AsCommand(
     name: 'app:telegram-users:refresh-usernames',
@@ -38,6 +39,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 class TelegramUsersRefreshUsernamesCommand extends Command
 {
     public const PAUSE_MS = 100;
+
+    /** A flood-wait longer than this is not slept through: the person counts as unreachable. */
+    public const MAX_RETRY_AFTER = 60;
 
     private const FIELDS = ['username', 'first_name', 'last_name'];
 
@@ -179,7 +183,7 @@ class TelegramUsersRefreshUsernamesCommand extends Command
             } catch (TelegramException $e) {
                 $wait = (int)$e->getParameter('retry_after', 0);
 
-                if ($e->getCode() === 429 && $wait > 0 && $attempt === 0) {
+                if ($e->getCode() === 429 && $wait > 0 && $wait <= self::MAX_RETRY_AFTER && $attempt === 0) {
                     sleep($wait + 1);
                     continue;
                 }

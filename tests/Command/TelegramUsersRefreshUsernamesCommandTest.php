@@ -10,6 +10,7 @@ use App\Service\ActionLog\ActorContext;
 use App\Service\ActionLog\AdminActionJournal;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use SergiX44\Nutgram\Testing\FakeNutgram;
@@ -51,7 +52,7 @@ class TelegramUsersRefreshUsernamesCommandTest extends TestCase
             ->setId($id)
             ->setTelegramId($tg)
             ->setChatId($tg)
-            ->setPhoneNumber('38050000000' . $id)
+            ->setPhoneNumber('38000000000' . $id)
             ->setFirstName($first)
             ->setLastName($last)
             ->setUsername($username)
@@ -102,7 +103,7 @@ class TelegramUsersRefreshUsernamesCommandTest extends TestCase
 
         $this->assertSame(0, $tester->getStatusCode());
         $this->assertSame('olena_new', $this->people[0]->getUsername());
-        $this->assertSame('380500000001', $this->people[0]->getPhoneNumber());
+        $this->assertSame('380000000001', $this->people[0]->getPhoneNumber());
         $this->assertSame('100000001', $this->people[0]->getChatId());
         $this->assertSame('ira_old', $this->people[2]->getUsername(), 'unreachable people are left alone');
 
@@ -110,6 +111,71 @@ class TelegramUsersRefreshUsernamesCommandTest extends TestCase
         $this->assertCount(1, $rows);
         $this->assertSame('telegram_user', $rows[0]['target_type']);
         $this->assertSame(['username' => ['1' => [null, 'olena_new']]], $rows[0]['changes']);
+    }
+
+    /** Queue a raw Bot API reply — willReceive() cannot carry error_code / parameters. */
+    private static function raw(FakeNutgram $bot, array $body): void
+    {
+        (function () use ($body) {
+            $this->mockHandler->append(new Response($body['ok'] ? 200 : 400, [], json_encode($body)));
+        })->call($bot);
+    }
+
+    /** @return array{0: CommandTester, 1: FakeNutgram} */
+    private function runOne(callable $queue): array
+    {
+        $bot = FakeNutgram::instance();
+        $queue($bot);
+
+        $repo = $this->createMock(TelegramUserRepository::class);
+        $repo->method('findBy')->willReturn([$this->people[0]]);
+
+        $tester = new CommandTester(new TelegramUsersRefreshUsernamesCommand(
+            $bot, $repo, $this->createMock(EntityManagerInterface::class), $this->journal, 0,
+        ));
+        $tester->execute([]);
+
+        return [$tester, $bot];
+    }
+
+    public function testA429IsWaitedOutAndAskedOnce(): void
+    {
+        [$tester, $bot] = $this->runOne(function (FakeNutgram $bot): void {
+            self::raw($bot, ['ok' => false, 'error_code' => 429, 'description' => 'Too Many Requests: retry after 1', 'parameters' => ['retry_after' => 1]]);
+            self::raw($bot, ['ok' => true, 'result' => ['id' => 100000001, 'type' => 'private', 'first_name' => 'Олена', 'username' => 'olena_new']]);
+        });
+
+        $this->assertCount(2, $bot->getRequestHistory());
+        $this->assertStringContainsString('змінилося 1, без змін 0, недоступні 0', $tester->getDisplay());
+    }
+
+    public function testALongFloodWaitIsNotSleptThrough(): void
+    {
+        [$tester, $bot] = $this->runOne(function (FakeNutgram $bot): void {
+            self::raw($bot, ['ok' => false, 'error_code' => 429, 'description' => 'Too Many Requests: retry after 3600', 'parameters' => ['retry_after' => 3600]]);
+        });
+
+        $this->assertCount(1, $bot->getRequestHistory());
+        $this->assertStringContainsString('недоступні 1', $tester->getDisplay());
+    }
+
+    public function testAReplyAboutSomebodyElseIsNotUsed(): void
+    {
+        [$tester] = $this->runOne(function (FakeNutgram $bot): void {
+            $bot->willReceive(['id' => 999999999, 'type' => 'private', 'first_name' => 'Чужий', 'username' => 'stranger']);
+        });
+
+        $this->assertStringContainsString('відповідь не про цю людину', $tester->getDisplay());
+        $this->assertStringContainsString('недоступні 1', $tester->getDisplay());
+    }
+
+    public function testAGroupReplyIsNotUsed(): void
+    {
+        [$tester] = $this->runOne(function (FakeNutgram $bot): void {
+            $bot->willReceive(['id' => 100000001, 'type' => 'supergroup', 'title' => 'X', 'username' => 'group']);
+        });
+
+        $this->assertStringContainsString('недоступні 1', $tester->getDisplay());
     }
 
     public function testDryRunAndExecuteTogetherAreRefused(): void
