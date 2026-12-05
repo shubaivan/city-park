@@ -2,6 +2,7 @@
 
 namespace App\Telegram\Photo\Command;
 
+use App\Entity\Account;
 use App\Service\OsbbContacts;
 use App\Entity\PhotoUploadRequest;
 use App\Repository\PhotoUploadRequestRepository;
@@ -40,7 +41,8 @@ class PhotoUploadInfo
 
         if (!$open) {
             $bot->sendMessage(
-                text: '✅ <b>У вас немає очікуючих завантажень фото.</b>',
+                text: $this->notYetDueNotice($account, SchedulePavilionService::createNewDate())
+                    ?? '✅ <b>У вас немає очікуючих завантажень фото.</b>',
                 parse_mode: ParseMode::HTML,
                 reply_markup: InlineKeyboardMarkup::make()->addRow(StartCommand::homeButton()),
             );
@@ -82,6 +84,35 @@ class PhotoUploadInfo
             text: implode("\n", $lines),
             parse_mode: ParseMode::HTML,
             reply_markup: InlineKeyboardMarkup::make()->addRow(StartCommand::homeButton()),
+        );
+    }
+
+    /**
+     * A booking still running (or still ahead today) has no request yet — the cron makes
+     * it after the session ends. «Немає очікуючих» then reads as «фото не потрібне»
+     * (05.12.2026, Вікторія, 18–21). Say when the photo is due instead.
+     */
+    public function notYetDueNotice(Account $account, \DateTime $now): ?string
+    {
+        $dayStart = (clone $now)->setTime(0, 0);
+        $dayEnd = (clone $dayStart)->modify('+1 day');
+
+        $next = null;
+        foreach ($this->photoService->detectSessions($account, $dayStart, $dayEnd) as $session) {
+            if ($session['end'] > $now && ($next === null || $session['start'] < $next['start'])) {
+                $next = $session;
+            }
+        }
+
+        if ($next === null) {
+            return null;
+        }
+
+        return sprintf(
+            $next['start'] <= $now
+                ? '⏳ Бронювання ще триває — надішліть фото після <b>%s</b> (коли воно завершиться).'
+                : '⏳ Бронювання сьогодні ще попереду — надішліть фото після <b>%s</b> (коли воно завершиться).',
+            $next['end']->format('H:i'),
         );
     }
 }
