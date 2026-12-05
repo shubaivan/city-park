@@ -104,6 +104,12 @@ is easy to take, while they are still standing there). The copy lives in
 from `BLOCK_AFTER_MIN`, never a retyped number — a sentence that announces a rule must
 not be able to disagree with the rule. `PhotoObligationIsAnnouncedTest` pins all three.
 
+**`RemindCommand` (:45) speaks per session, not per hour** (05.12.2026): no «закінчується»
+when the same account (any member) has the next hour on the same альтанка, no «починається»
+for an hour that continues one. One failed send is logged and the run goes on. While a
+session runs there is no request yet, so 📸 «Завантажити фото» answers «Бронювання ще триває
+— надішліть фото після HH:MM» (`PhotoUploadInfo::notYetDueNotice()`), not «немає очікуючих».
+
 Incoming photos are handled by `PhotoUploadFlow` (service), reached from two entry points: the global `onPhoto` handler (`UploadPhotoCommand`) and any **active conversation** — Nutgram routes every update from a user with a live conversation into that conversation, so `SchedulePavilion` and `OwnSchedule` both call `PhotoUploadFlow::interceptConversationPhoto()`, which ends the conversation and saves the photo inline (never "please resend" — the obligation window is only ~1h). A photo arriving with **no pavilion booking behind it at all** no longer ends the
 conversation: `interceptConversationPhoto()` checks `hasPavilionContext()` first (open
 request, running session, or one that ended inside `LOOKBACK_HOURS`) and, finding none,
