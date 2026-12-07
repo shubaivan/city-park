@@ -64,12 +64,15 @@ class PhoneStatusInMenuTest extends KernelTestCase
         );
     }
 
-    public function testAConfirmedResidentSeesTheCheckmarkAndIsNotAskedAgain(): void
+    /** A confirmed resident is not asked again; their status is /phone in the slash menu (07.12.2026). */
+    public function testAConfirmedResidentIsNotAskedAgain(): void
     {
         $menu = $this->menu($this->account());
 
-        $this->assertSame('✅ Телефон підтверджено -> ' . ApprovePhoneCommand::MENU_CALLBACK, end($menu));
-        $this->assertNotContains('📱 Поділитися номером телефону -> ' . ApprovePhoneCommand::MENU_CALLBACK, $menu);
+        $this->assertSame([], array_filter(
+            $menu,
+            static fn (string $b): bool => str_ends_with($b, '-> ' . ApprovePhoneCommand::MENU_CALLBACK),
+        ));
     }
 
     public function testTheStateFollowsTheAccountBeforeThePhone(): void

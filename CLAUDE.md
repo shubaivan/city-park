@@ -48,6 +48,8 @@ flat kept as labels, the `QrScan` rule. ROLE_ADMIN, GET only, like the schedule 
 
 ## Bot menu (callback wiring in `config/telegram.php`)
 
+**«Головна» (/start, «🏠 На головну») is the info block only since 07.12.2026** — the sections below are opened from the slash menu (`BotMenuUpdateCommand::MENU`). Under the text stay only the lines that menu lacks: 📱 phone share for somebody not yet recognised, 🗺 Як доїхати?, 🚗 Мої авто, and a linked guard's 🚗 Перевірити номер / 🔐 Вхід у панель. `HomeScreenInfoOnlyTest`.
+
 | Button | Callback | Slash | Handler |
 |---|---|---|---|
 | 🔑 Оренда та продаж | `rental-menu` / `rent:new` / `rent:new-sale` / `rent:deal:<all\|rent\|sale>:<page>` / `rent:{view,page,photos,contact,phone,extend,remove}:<id>` / `rent:pic:<id>:<n>` | `/rent` | `RentalMenuCommand` + `RentalPublish` (conversation) |
