@@ -2131,13 +2131,18 @@ discover a shut door is worse than saying why. Every use is logged to
 «🚪 Видалити з чату» and «🚫 Заборонити вхід у чат» — deliberately not «Заблокувати»,
 which on that same card already means blocking the альтанка.
 
-**Open follow-up: the gate closes the entry, not the exit.** Someone who sells their flat
-stays in the group until removed by hand. Bot API cannot list members, so this needs our own
-roster: a row per approve, `chat_member` added to `allowed_updates` (it is deliberately not
-there today), and a nightly cron re-running `mayJoin()` and removing those who no longer
-qualify with `banChatMember` **followed immediately by** `unbanChatMember` — a bare ban locks
-them out permanently, which is wrong, since an ex-owner may buy another flat here. Deferred on
-purpose: this matters in a year or two, not at six members.
+**The exit: `resident-chat:exit-sync`, nightly at 03:40** (Иван, 07.12.2026). The gate closes
+the entry; this closes the exit. Bot API cannot list members, but nobody gets in without a
+`telegram_user` row, so the command takes every row with no flat (`TelegramUserService::hasFlat()`
+— the gate's three doors, read-only: linked account, conditional-owner phone, unclaimed expected
+resident), asks `getChatMember` about each, and kicks whoever is inside (ban + unban through
+`moderate()`, so an ex-owner who buys another flat here can come back). Never touched: creator
+and admins (from Telegram's answer), `GUARD_TELEGRAM_IDS`, and `RESIDENT_CHAT_KEEP_TELEGRAM_IDS`
+(prod: the guard 8889997372). One «Журнал дій» row per removal (actor
+`cron:resident-chat:exit-sync`); main_admin gets one summary, only on a night with something to
+say. More than `--max` (10) at once removes nobody and warns main_admin — that is a broken
+registry, not churn. `--dry-run` asks Telegram and prints the list, nothing else.
+Not covered: someone an admin adds by hand who never opened the bot (no row to look at).
 
 ### Nothing from a group may reach a private-chat handler
 
@@ -2322,6 +2327,7 @@ sudo -u www-data php bin/console app:telegram-users:refresh-usernames --execute 
 0 2 * * * cd …/city-park && sudo -u www-data php bin/console db:backup --env=prod >> var/log/backup.log 2>&1
 */2 * * * * cd …/city-park && sudo -u www-data php bin/console power:schedule:check --env=prod >> var/log/power.log 2>&1
 20 7,13,19 * * * cd …/city-park && sudo -u www-data php bin/console power:queue:check --env=prod >> var/log/power.log 2>&1
+40 3 * * * cd …/city-park && sudo -u www-data php8.5 bin/console resident-chat:exit-sync --env=prod >> var/log/resident-chat-exit-sync.log 2>&1
 ```
 
 **Every line `cd`s into the project first** (or the `db:backup` one does, at minimum).
