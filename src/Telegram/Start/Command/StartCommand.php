@@ -5,7 +5,6 @@ namespace App\Telegram\Start\Command;
 use App\Service\OsbbContacts;
 use App\Entity\Account;
 use App\Entity\TelegramUser;
-use App\Service\BlockVoteService;
 use App\Service\CleaningStaffService;
 use App\Telegram\Cleaning\Command\CleaningReportCommand;
 use App\Service\ComplaintService;
@@ -13,21 +12,11 @@ use App\Service\PropertyRegistry;
 use App\Service\DebtBoardService;
 use App\Service\GuardService;
 use App\Service\SchedulePavilionService;
-use App\Service\ResidentChatService;
 use App\Service\TelegramUserService;
-use App\Repository\ComplaintRepository;
-use App\Repository\RentalListingRepository;
-use App\Repository\ServiceOfferRepository;
-use App\Telegram\Complaint\Command\ComplaintMenuCommand;
-use App\Telegram\ServiceOffer\Command\ServiceMenuCommand;
 use App\Telegram\Guard\Command\GuardCommand;
 use App\Telegram\Guard\Command\GuardPanelLoginCommand;
-use App\Telegram\Guard\Command\GuardQrCommand;
 use App\Telegram\CarPlate\Command\CarPlateCheck;
 use App\Telegram\CarPlate\Command\CarPlateCommand;
-use App\Telegram\GuestPass\Command\GuestPassCommand;
-use App\Telegram\Debt\Command\DebtBoardCommand;
-use App\Telegram\ResidentChat\Command\ResidentChatCommand;
 use App\Telegram\ApprovePhone\Command\ApprovePhoneCommand;
 use SergiX44\Nutgram\Handlers\Type\Command;
 use SergiX44\Nutgram\Nutgram;
@@ -69,7 +58,7 @@ class StartCommand extends Command
                 . 'Оберіть:';
             $markup = self::cleaningMenuMarkup();
         } else {
-            $text = self::header($bot, $account) . self::phoneHint($bot, $account) . self::chairBlock($account) . self::debtBlock($bot, $account) . 'Оберіть:';
+            $text = self::header($bot, $account) . self::phoneHint($bot, $account) . self::chairBlock($account) . self::debtBlock($bot, $account) . self::menuPointer($bot, $account);
             $markup = self::mainMenuMarkup($bot, $account);
         }
 
@@ -527,6 +516,17 @@ class StartCommand extends Command
         return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
+    /**
+     * The last line of «Головна»: where the sections went. The guard's post phone (a guard
+     * id with no flat) keeps «Оберіть:» — its whole screen is the one button under it.
+     */
+    private static function menuPointer(Nutgram $bot, ?Account $account): string
+    {
+        return !$account instanceof Account && self::isGuard($bot)
+            ? 'Оберіть:'
+            : '📋 Усі розділи — у кнопці «Меню» ліворуч від поля введення.';
+    }
+
     public static function homeButton(): InlineKeyboardButton
     {
         return InlineKeyboardButton::make('🏠 На головну', callback_data: self::MAIN_MENU_CALLBACK);
@@ -582,13 +582,7 @@ class StartCommand extends Command
     private static function mainMenuMarkup(Nutgram $bot, ?Account $account = null): InlineKeyboardMarkup
     {
         // The post's phone (a guard id with no flat of its own) gets the guard's menu and
-        // nothing else (Иван, 15.11.2026): альтанки, правила, «Як доїхати», борги are a
-        // resident's screens, and on the post they were only noise to scroll past.
-        //
-        // **Only for a guard without a flat.** A guard who also lives here keeps his own
-        // flat, bookings and debts — the rows below are each gated on what he has, and the
-        // guard buttons are added to them. Сергій (complaints) is not a guard and is not
-        // touched either.
+        // nothing else (Иван, 15.11.2026).
         if (!$account instanceof Account && self::isGuard($bot)) {
             return self::guardMenuMarkup();
         }
@@ -597,13 +591,14 @@ class StartCommand extends Command
             return self::cleaningMenuMarkup();
         }
 
+        // «Головна» is the info block only (Иван, 07.12.2026): a dozen buttons under it
+        // that repeated the bot's slash menu were all anybody looked at, and the flat, the
+        // debt and the contacts above them went unread. Every section is opened from the
+        // menu (BotMenuUpdateCommand::MENU). What stays here is what that menu has no line
+        // for — and the phone button of somebody the bot does not know yet, because the
+        // hint above it says «кнопка нижче» and it is the one step that opens the rest.
         $markup = InlineKeyboardMarkup::make();
 
-        // The phone, first, for somebody the bot does not know yet: it is the one button
-        // that opens the rest of this menu, and the line above the menu points at it. For a
-        // confirmed resident the same entry moves to the bottom as «✅ Телефон
-        // підтверджено» — asked for so a resident can see at a glance that they have
-        // already done it, rather than wondering whether to share again.
         $phoneState = self::phoneState($bot, $account);
 
         if ($phoneState !== null && $phoneState !== ApprovePhoneCommand::STATE_CONFIRMED) {
@@ -613,140 +608,24 @@ class StartCommand extends Command
             ));
         }
 
-        // The guard's own copy of the board used to sit here, above everything, because his
-        // version named flats and nobody else's did. There is one board now (09.09.2026),
-        // so there is one button — drawn below with the rest of the pavilion row, where a
-        // resident looks for it.
-
-        $markup
-            // Оренда sits first on purpose: it is the newest section and residents were
-            // not finding it at the bottom of the menu, under three rows they already
-            // know by heart. Booking is the everyday action and stays one tap away.
-            ->addRow(
-                InlineKeyboardButton::make(self::rentalsLabel($bot), callback_data: 'rental-menu'),
-            );
-
-        // Directly under Оренда, and only for a confirmed resident: every offer names the
-        // flat its author lives in, which is most of why a neighbour trusts it and exactly
-        // why an unlinked visitor is not shown the list. The count rides on the label for
-        // the same reason it does on «Заявки» — an empty board and a board with eleven
-        // tradespeople on it are different invitations, and the button is the only place
-        // that difference can be read before tapping.
-        if ($account instanceof Account) {
-            $markup->addRow(InlineKeyboardButton::make(
-                self::servicesLabel($bot),
-                callback_data: ServiceMenuCommand::MENU_CALLBACK,
-            ));
-        }
-
-        // Second, above the everyday buttons, and only once the chat exists: a button
-        // leading nowhere is worse than no button, and the group is made by hand in
-        // Telegram, not by a migration. The position matches the slash menu, because the
-        // announcement to residents tells them where to look — "друга кнопка" has to be
-        // true in both places.
-        if (self::residentChatOpen($bot)) {
-            $markup->addRow(
-                InlineKeyboardButton::make(
-                    '🏘 Чат мешканців',
-                    callback_data: ResidentChatCommand::MENU_CALLBACK,
-                ),
-            );
-        }
-
-        // Third, with the open count on the label: the number is the whole point — it says
-        // at a glance whether the thing you came to report is already known. Linked
-        // residents only, like the register itself.
-        if ($account instanceof Account) {
-            $markup->addRow(
-                InlineKeyboardButton::make(
-                    self::complaintsLabel($bot),
-                    callback_data: ComplaintMenuCommand::MENU_CALLBACK,
-                ),
-            );
-        }
-
-        // Everything about the альтанка is one button and one screen (28.09.2026). It used
-        // to be six buttons across four rows of the main menu — «Хто зараз», three bare
-        // words squeezed into one row, history, photo — and on a phone the booking row read
-        // as text rather than as buttons. The submenu is `pavilionMenu()` below.
-        //
-        // «Як доїхати?» is about reaching the ЖК, not the альтанка, so it stays out here
-        // beside the FAQ.
-        $markup
-            ->addRow(
-                InlineKeyboardButton::make('📅 Бронювання альтанки', callback_data: self::PAVILION_MENU_CALLBACK),
-            );
-
-        // The guard's lookup of the house's car list, for a guard who also lives here (a
-        // guard without a flat never reaches this line — see guardMenuMarkup()).
+        // A guard who also lives here: his two tools are not in the residents' slash menu.
         if (self::isGuard($bot)) {
             $markup->addRow(InlineKeyboardButton::make(
                 '🚗 Перевірити номер авто',
                 callback_data: CarPlateCheck::START_CALLBACK,
             ));
-            // The gate's one-time link into the panel's QR scan log — no password at the post.
             $markup->addRow(InlineKeyboardButton::make(
                 '🔐 Вхід у панель',
                 callback_data: GuardPanelLoginCommand::MENU_CALLBACK,
             ));
         }
 
-        $markup
-            ->addRow(
-                InlineKeyboardButton::make('ℹ️ Інструкція та FAQ', callback_data: 'info-menu'),
-                InlineKeyboardButton::make('🗺 Як доїхати?', callback_data: 'type:route'),
-            )
-            ->addRow(
-                InlineKeyboardButton::make(self::votingLabel($bot, $account), callback_data: 'voting-menu'),
-            );
+        $markup->addRow(InlineKeyboardButton::make('🗺 Як доїхати?', callback_data: 'type:route'));
 
-        // The resident's pass. It used to appear only while a booking was running — right
-        // for a booking ticket, and the reason almost nobody knew it existed. Since
-        // 09.09.2026 every confirmed resident carries one and every confirmed resident can
-        // read one, blocked or not: a block decides whether somebody may book, never
-        // whether they live here. No query per render any more either.
-        if (self::mayHoldQr($bot, $account)) {
-            $markup->addRow(
-                InlineKeyboardButton::make(
-                    '🪪 Мій QR-код',
-                    callback_data: GuardQrCommand::MENU_CALLBACK,
-                ),
-                // Next to it rather than in a section of its own: they are the same idea —
-                // a code the guard reads — and one is the other for somebody you let in.
-                InlineKeyboardButton::make(
-                    '👷 Пропуски',
-                    callback_data: GuestPassCommand::MENU_CALLBACK,
-                ),
-            );
-        }
-
-        // The household's car numbers — voluntary, and the screen behind it says so first.
-        // Its own row: beside the QR and the passes it would be a third button squeezed
-        // into a line a phone already truncates.
         if ($account instanceof Account) {
             $markup->addRow(
                 InlineKeyboardButton::make('🚗 Мої авто', callback_data: CarPlateCommand::MENU_CALLBACK),
             );
-        }
-
-        // Last row, and only for a verified resident: the full debtors' list is
-        // house-internal, and somebody who opened the bot to browse 🔑 Оренда is not
-        // part of the house. Shown even when the board above is hidden as stale — the
-        // report then explains the silence instead of leaving a dead button.
-        if ($account instanceof Account) {
-            $markup->addRow(
-                InlineKeyboardButton::make(
-                    '💸 Звіт боржників',
-                    callback_data: DebtBoardCommand::MENU_CALLBACK,
-                ),
-            );
-        }
-
-        if ($phoneState === ApprovePhoneCommand::STATE_CONFIRMED) {
-            $markup->addRow(InlineKeyboardButton::make(
-                ApprovePhoneCommand::menuLabel($phoneState),
-                callback_data: ApprovePhoneCommand::MENU_CALLBACK,
-            ));
         }
 
         return $markup;
@@ -775,108 +654,6 @@ class StartCommand extends Command
             '📷 Фотозвіт',
             callback_data: CleaningReportCommand::MENU_CALLBACK,
         ));
-    }
-
-    /**
-     * «🔑 Оренда та продаж (4)» — how many flats are on the board right now.
-     *
-     * Same shape as «🛠 Послуги»: shown to everyone who sees the button, linked or not,
-     * because reading the rental board is open to anybody. RentalListingRepository must
-     * stay `public: true` for the same reason as the other menu counts.
-     */
-    private static function rentalsLabel(Nutgram $bot): string
-    {
-        try {
-            $repo = $bot->getContainer()->get(RentalListingRepository::class);
-
-            if ($repo instanceof RentalListingRepository) {
-                $open = $repo->countActive(new \DateTime());
-
-                return $open > 0 ? sprintf('🔑 Оренда та продаж (%d)', $open) : '🔑 Оренда та продаж';
-            }
-        } catch (\Throwable) {
-            // A count is decoration; the button must appear either way.
-        }
-
-        return '🔑 Оренда та продаж';
-    }
-
-    /**
-     * «🛠 Послуги (7)» — how many neighbours currently offer something.
-     *
-     * Resolved through the container at render time like the other menu counts, which is
-     * why ServiceOfferRepository must stay `public: true` in services.yaml: a private
-     * service is inlined at compile time and the lookup throws straight into the catch
-     * below. Right for a decoration, and exactly why it fails silently — both guard
-     * buttons shipped that way on 07.09.2026 and simply did not appear.
-     */
-    private static function servicesLabel(Nutgram $bot): string
-    {
-        try {
-            $repo = $bot->getContainer()->get(ServiceOfferRepository::class);
-
-            if ($repo instanceof ServiceOfferRepository) {
-                $open = $repo->countActive(new \DateTime());
-
-                return $open > 0 ? sprintf('🛠 Послуги (%d)', $open) : '🛠 Послуги';
-            }
-        } catch (\Throwable) {
-            // A count is decoration; the button must appear either way.
-        }
-
-        return '🛠 Послуги';
-    }
-
-    /**
-     * «🗳️ Голосування (1)» — the house is deciding something right now.
-     *
-     * Without it the main menu says nothing about an open vote, so the only people who
-     * find one are those who happen to open the section or who read the chat post. A vote
-     * runs a week and ends on a count: the residents it misses are exactly the ones whose
-     * ballots it needed. Same shape as «🔧 Заявки (5)» and «🛠 Послуги (3)» — count first,
-     * label unchanged when there is nothing to say.
-     */
-    private static function votingLabel(Nutgram $bot, ?Account $account): string
-    {
-        try {
-            $service = $bot->getContainer()->get(BlockVoteService::class);
-
-            if ($service instanceof BlockVoteService) {
-                $open = $service->openVoteCount($account);
-
-                return $open > 0 ? sprintf('🗳️ Голосування (%d)', $open) : '🗳️ Голосування';
-            }
-        } catch (\Throwable) {
-            // A count is decoration; the button must appear either way.
-        }
-
-        return '🗳️ Голосування';
-    }
-
-    /**
-     * «🔧 Заявки та скарги (5)».
-     *
-     * The word «скарги» is not decoration: «заявка» reads as paperwork somebody files at a
-     * desk, and half of what this register is for is a complaint — the lift, the noise, the
-     * gate that will not open. The slash menu has said «Заявки та скарги» since it was
-     * pushed; the button on the main screen said only «Заявки», and the button is what
-     * people actually look at.
-     */
-    private static function complaintsLabel(Nutgram $bot): string
-    {
-        try {
-            $repo = $bot->getContainer()->get(ComplaintRepository::class);
-
-            if ($repo instanceof ComplaintRepository) {
-                $open = $repo->countOpen();
-
-                return $open > 0 ? sprintf('🔧 Заявки та скарги (%d)', $open) : '🔧 Заявки та скарги';
-            }
-        } catch (\Throwable) {
-            // A count is decoration; the button must appear either way.
-        }
-
-        return '🔧 Заявки та скарги';
     }
 
     /**
@@ -929,32 +706,4 @@ class StartCommand extends Command
         }
     }
 
-    /**
-     * May this resident carry a QR pass? Decides whether «🪪 Мій QR-код» is on the menu.
-     *
-     * The rule itself lives in `GuardService::mayHoldQr()` — the same one the handler
-     * checks, so a button that is drawn cannot lead to a refusal. Fails closed, like every
-     * other container lookup here.
-     */
-    private static function mayHoldQr(Nutgram $bot, ?Account $account): bool
-    {
-        try {
-            $guard = $bot->getContainer()->get(GuardService::class);
-
-            return $guard instanceof GuardService && $guard->mayHoldQr($account);
-        } catch (\Throwable) {
-            return false;
-        }
-    }
-
-    private static function residentChatOpen(Nutgram $bot): bool
-    {
-        try {
-            $service = $bot->getContainer()->get(ResidentChatService::class);
-
-            return $service instanceof ResidentChatService && $service->isConfigured();
-        } catch (\Throwable) {
-            return false;
-        }
-    }
 }

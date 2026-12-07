@@ -69,23 +69,26 @@ class GuardOnlyMenuTest extends KernelTestCase
         );
     }
 
-    public function testAResidentKeepsTheFullMenuWithoutGuardButtons(): void
+    /**
+     * «Головна» is the info block (Иван, 07.12.2026): every section is in the slash menu,
+     * and only what that menu has no line for stays under the text.
+     */
+    public function testAResidentGetsOnlyWhatTheSlashMenuLacks(): void
     {
-        $menu = implode("\n", $this->menu('5550001', $this->account()));
-
-        foreach (['📅 Бронювання альтанки', 'ℹ️ Інструкція та FAQ', '🗺 Як доїхати?', '💸 Звіт боржників', '🔑 Оренда'] as $label) {
-            $this->assertStringContainsString($label, $menu);
-        }
-        $this->assertStringNotContainsString('🔐 Вхід у панель', $menu);
+        $this->assertSame(
+            ['🗺 Як доїхати? -> type:route', '🚗 Мої авто -> car:list'],
+            $this->menu('5550001', $this->account()),
+        );
     }
 
     public function testAGuardWhoLivesHereKeepsHisFlatAndGetsTheGuardButtons(): void
     {
         $menu = implode("\n", $this->menu(self::GUARD_ID, $this->account()));
 
-        $this->assertStringContainsString('📅 Бронювання альтанки', $menu);
-        $this->assertStringContainsString('💸 Звіт боржників', $menu);
+        $this->assertStringContainsString('🚗 Перевірити номер авто', $menu);
         $this->assertStringContainsString('🔐 Вхід у панель', $menu);
+        $this->assertStringContainsString('🚗 Мої авто', $menu);
+        $this->assertStringNotContainsString('💸 Звіт боржників', $menu);
     }
 
     public function testTheGuardSlashMenuIsStartAndPanelOnly(): void

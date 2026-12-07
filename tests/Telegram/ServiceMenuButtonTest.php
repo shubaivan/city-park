@@ -56,17 +56,19 @@ class ServiceMenuButtonTest extends KernelTestCase
         return $account;
     }
 
-    public function testAConfirmedResidentGetsTheServicesButton(): void
+    /**
+     * «Головна» is the info block only since 07.12.2026: the section is opened from the
+     * slash menu, and the home screen must not grow the button back.
+     */
+    public function testAConfirmedResidentFindsItInTheSlashMenuNotOnTheHomeScreen(): void
     {
-        $menu = $this->menu($this->account());
-
-        $services = array_values(array_filter(
-            $menu,
+        $this->assertSame([], array_filter(
+            $this->menu($this->account()),
             static fn (string $b): bool => str_ends_with($b, '-> services-menu'),
         ));
 
-        $this->assertCount(1, $services, "the services button is missing from the menu:\n" . implode("\n", $menu));
-        $this->assertStringStartsWith('🛠', $services[0], 'the icon is what a thumb aims at');
+        $slash = (new \ReflectionClassConstant(\App\Command\BotMenuUpdateCommand::class, 'MENU'))->getValue();
+        $this->assertContains('services', array_column($slash, 0));
     }
 
     /**
@@ -83,20 +85,5 @@ class ServiceMenuButtonTest extends KernelTestCase
                 static fn (string $b): bool => str_ends_with($b, '-> services-menu'),
             ),
         );
-    }
-
-    /** The button sits directly under 🔑 Оренда — the two noticeboards belong together. */
-    public function testItSitsRightUnderTheRentalBoard(): void
-    {
-        $menu = $this->menu($this->account());
-
-        $rental = array_search('🔑 Оренда та продаж -> rental-menu', $menu, true);
-        $services = array_search(true, array_map(
-            static fn (string $b): bool => str_ends_with($b, '-> services-menu'),
-            $menu,
-        ), true);
-
-        $this->assertNotFalse($rental);
-        $this->assertSame($rental + 1, $services);
     }
 }

@@ -161,19 +161,6 @@ class VotingMenuTest extends TestCase
         $this->assertStringContainsString('$page = max(1, min($page, $pages));', $source, 'the page number must be clamped, not trusted');
     }
 
-    public function testTheMenuButtonCarriesTheNumberOfOpenVotes(): void
-    {
-        $start = $this->source('src/Telegram/Start/Command/StartCommand.php');
-
-        $this->assertStringContainsString(
-            "InlineKeyboardButton::make(self::votingLabel(\$bot, \$account), callback_data: 'voting-menu')",
-            $start,
-            'the voting row must render the counted label, not a fixed string',
-        );
-
-        $this->assertStringContainsString("sprintf('🗳️ Голосування (%d)', \$open)", $start);
-    }
-
     /**
      * The badge counts votes that are open, not votes the reader still owes.
      *
