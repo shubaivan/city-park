@@ -73,12 +73,9 @@ class GuardOnlyMenuTest extends KernelTestCase
      * «Головна» is the info block (Иван, 07.12.2026): every section is in the slash menu,
      * and only what that menu has no line for stays under the text.
      */
-    public function testAResidentGetsOnlyWhatTheSlashMenuLacks(): void
+    public function testAResidentGetsNoButtonsAtAll(): void
     {
-        $this->assertSame(
-            ['🗺 Як доїхати? -> type:route', '🚗 Мої авто -> car:list'],
-            $this->menu('5550001', $this->account()),
-        );
+        $this->assertSame([], $this->menu('5550001', $this->account()));
     }
 
     public function testAGuardWhoLivesHereKeepsHisFlatAndGetsTheGuardButtons(): void
@@ -87,7 +84,6 @@ class GuardOnlyMenuTest extends KernelTestCase
 
         $this->assertStringContainsString('🚗 Перевірити номер авто', $menu);
         $this->assertStringContainsString('🔐 Вхід у панель', $menu);
-        $this->assertStringContainsString('🚗 Мої авто', $menu);
         $this->assertStringNotContainsString('💸 Звіт боржників', $menu);
     }
 

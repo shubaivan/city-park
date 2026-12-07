@@ -95,7 +95,8 @@ class CarPlateWiringTest extends KernelTestCase
         return $buttons;
     }
 
-    public function testAConfirmedResidentGetsTheButton(): void
+    /** «Головна» is info only since 07.12.2026: the section is /car in the bot's menu. */
+    public function testAConfirmedResidentFindsItInTheSlashMenuNotOnTheHomeScreen(): void
     {
         $account = (new Account())
             ->setAccountNumber('8-8-0-002')
@@ -103,7 +104,10 @@ class CarPlateWiringTest extends KernelTestCase
             ->setHouseNumber('21')
             ->setStreet('Козацька');
 
-        $this->assertContains('🚗 Мої авто -> ' . CarPlateCommand::MENU_CALLBACK, $this->menu($account));
+        $this->assertNotContains('🚗 Мої авто -> ' . CarPlateCommand::MENU_CALLBACK, $this->menu($account));
+
+        $slash = (new \ReflectionClassConstant(\App\Command\BotMenuUpdateCommand::class, 'MENU'))->getValue();
+        $this->assertContains('car', array_column($slash, 0));
     }
 
     public function testAnUnlinkedVisitorDoesNot(): void
