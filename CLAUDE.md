@@ -61,7 +61,7 @@ flat kept as labels, the `QrScan` rule. ROLE_ADMIN, GET only, like the schedule 
 | 📸 Завантажити фото | `photo-upload-info` | `/photo` | `PhotoUploadInfo` (lists open requests) |
 | ℹ️ Інструкція та FAQ | `info-menu` / `info-topic:*` | `/info` | `InfoCommand` (edit `TOPICS` const) |
 | 🗳️ Голосування | `voting-menu` / `bvote:<id>:yes\|no` | `/vote` | `VotingMenuCommand` (community vote-to-block) |
-| 🏘 Чат мешканців | `resident-chat` | `/chat` | `ResidentChatCommand` (hands out the join-request link) |
+| 🏘 Чат мешканців | `resident-chat` | `/chat` | `ResidentChatCommand` — a verified resident outside gets a **personal link** made on the tap (`ResidentChatInvites`, 07.12.2026: one person, 10 min, no join request, name `cp-u<telegram id>`; on `chat_member` the joiner must be that id, else kick + revoke + «Журнал дій» row + main_admin alert; revoked after use). Unverified people, the muted guard and any Telegram refusal keep the shared join-request link (`JoinRequestCommand` still auto-approves). Needs `chat_member` in `bot:webhook:update`. `ResidentChatInvitesTest` |
 | 🔧 Заявки | `complaints-menu` / `cmp:{view,photos,page,del,delok,edit}:<id>` / `cmp:pic:<id>:<n>` / `cmp:status:<id>:<status>` / `cmp:new` | `/problem` | `ComplaintMenuCommand` + `ComplaintCreate` / `ComplaintEdit` (conversations) |
 | 🛡 Хто зараз в альтанці | `guard-board` | `/guard` | `GuardCommand` (guards only — **not** in the pushed slash menu) |
 | 🔒 QR для охорони | `guard-qr` | — | `GuardQrCommand` (resident, only while a booking runs); scanned via `/start g-…` → `GuardScanCommand` |

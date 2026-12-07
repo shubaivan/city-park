@@ -36,6 +36,8 @@ class BotWebhookUpdateCommand extends Command
         'callback_query',
         'chat_join_request',
         'my_chat_member',
+        // Joins through a personal invite link (ResidentChatInvites, 07.12.2026).
+        'chat_member',
     ];
 
     public function __construct(private Nutgram $bot, private string $webhookSecret = '')
