@@ -3,6 +3,7 @@
 namespace App\Telegram\ResidentChat\Command;
 
 use App\Service\OsbbContacts;
+use App\Service\ResidentChatInvites;
 use App\Service\ResidentChatService;
 use App\Service\TelegramUserService;
 use App\Telegram\Start\Command\StartCommand;
@@ -28,6 +29,7 @@ class ResidentChatCommand
     public function __construct(
         private TelegramUserService $telegramUserService,
         private ResidentChatService $residentChat,
+        private ResidentChatInvites $invites,
     ) {}
 
     public function __invoke(Nutgram $bot): void
@@ -58,15 +60,25 @@ class ResidentChatCommand
         // somebody who still needs it.
         $inside = $this->residentChat->isMember($bot, $user) === true;
 
+        // A verified resident outside gets a link of their own: no join request, so the
+        // first tap opens the chat (ResidentChatInvites). Null keeps the shared link.
+        $personal = $inside ? null : $this->invites->personalLink($bot, $user);
+
         $markup->addRow(
             InlineKeyboardButton::make(
                 $inside ? '🚪 Відкрити чат' : '🚪 Увійти в чат',
-                url: $this->residentChat->inviteLink(),
+                url: $personal ?? $this->residentChat->inviteLink(),
             ),
         );
         $markup->addRow(StartCommand::homeButton());
 
-        $this->respond($bot, $inside ? $this->insideText() : $this->doorText(), $markup);
+        $text = match (true) {
+            $inside => $this->insideText(),
+            $personal !== null => $this->personalDoorText(),
+            default => $this->doorText(),
+        };
+
+        $this->respond($bot, $text, $markup);
     }
 
     private function insideText(): string
@@ -76,6 +88,18 @@ class ResidentChatCommand
             . "Кнопка нижче просто відкриє його.\n\n"
             . '<i>Не бачите чат у списку? Перевірте архів у Telegram — можливо, ви його '
             . 'туди приховали.</i>';
+    }
+
+    private function personalDoorText(): string
+    {
+        return "🏘 <b>Чат мешканців</b>\n\n"
+            . "Закритий чат нашого будинку. Зайти може лише той, кого підтверджено "
+            . "за особовим рахунком, — сторонніх тут немає.\n\n"
+            . "🔒 Ваш номер телефону в чаті не видно нікому: сусіди бачать тільки ім’я, "
+            . "яке ви самі поставили в Telegram.\n\n"
+            . "<i>Натисніть кнопку нижче — і ви одразу в чаті. Посилання особисте: діє "
+            . "10 хвилин і лише для вас, пересилати його не треба. Не відкривається — "
+            . "відкрийте /chat ще раз, бот дасть нове.</i>";
     }
 
     private function doorText(): string

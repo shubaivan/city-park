@@ -214,6 +214,8 @@ $bot->onCommand('debts', \App\Telegram\Debt\Command\DebtBoardCommand::class);
 
 // The residents' chat: the gate on the door, and the button that hands out the key.
 $bot->onChatJoinRequest(\App\Telegram\ResidentChat\Command\JoinRequestCommand::class);
+// A join through a personal link (ResidentChatInvites): was it the person it was made for?
+$bot->onChatMember(\App\Telegram\ResidentChat\Command\ChatMemberCommand::class);
 $bot->onCallbackQueryData(\App\Telegram\ResidentChat\Command\ResidentChatCommand::MENU_CALLBACK, \App\Telegram\ResidentChat\Command\ResidentChatCommand::class);
 $bot->onCommand('chat', \App\Telegram\ResidentChat\Command\ResidentChatCommand::class);
 
