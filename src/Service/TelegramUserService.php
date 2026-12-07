@@ -113,6 +113,21 @@ class TelegramUserService
     }
 
     /**
+     * Would resolveAccount() find a flat for this person? The same three doors, read-only.
+     *
+     * The nightly exit sync asks this about every unlinked person, in a dry run too, so it
+     * must not do what resolveAccount() does on a match: link the account and flush. A
+     * person whose number an owner or the accountant has already written down still counts
+     * as a resident — the gate would let them straight back in on their next tap.
+     */
+    public function hasFlat(TelegramUser $user): bool
+    {
+        return $user->getAccount() !== null
+            || $this->telegramUserRepository->findAccountByConditionalPhone($user->getPhoneNumber()) !== null
+            || $this->expectedResidents->findUnclaimedByPhone($user->getPhoneNumber())?->getAccount() !== null;
+    }
+
+    /**
      * The second door: a number the ОСББ wrote down against an object before its owner
      * ever opened the bot.
      *
