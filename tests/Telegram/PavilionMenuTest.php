@@ -29,6 +29,7 @@ class PavilionMenuTest extends TestCase
             self::assertStringContainsString($cb, $sub);
             self::assertStringNotContainsString($cb, $main);
         }
-        self::assertStringContainsString("'type:route'", $main);
+        // «Як доїхати?» left «Головна» for /route (07.12.2026).
+        self::assertStringNotContainsString("'type:route'", $main);
     }
 }

@@ -94,6 +94,7 @@ $bot->onCallbackQueryData(\App\Telegram\Cleaning\Command\CleaningReportCommand::
 
 $bot->onLocation(\App\Telegram\Location\Command\LocationCommand::class);
 $bot->onCallbackQueryData('type:route', \App\Telegram\Location\Command\RouteCommand::class);
+$bot->onCommand('route', \App\Telegram\Location\Command\RouteCommand::class);
 
 $bot->onCallbackQueryData(\App\Telegram\Start\Command\StartCommand::PAVILION_MENU_CALLBACK, fn (Nutgram $bot) => \App\Telegram\Start\Command\StartCommand::pavilionMenu($bot));
 $bot->onCallbackQueryData('schedule-pavilion', \App\Telegram\SchedulePavilion\Command\SchedulePavilion::class);

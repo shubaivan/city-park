@@ -109,8 +109,8 @@ services:
     App\Service\ComplaintService:
         public: true
 
-    # The menu button carries the open-complaint count, and StartCommand's static helpers
-    # can only reach services the bot container exposes.
+    # «📝 Ваші заявки: N» on «Головна» (StartCommand::countersLine), and StartCommand's
+    # static helpers can only reach services the bot container exposes.
     App\Repository\ComplaintRepository:
         public: true
 
@@ -148,10 +148,9 @@ services:
     App\Service\PropertyRegistry:
         public: true
 
-    # And for «🗳️ Голосування (1)»: the menu asks it, at render time, how many votes are
-    # open to this reader. Private, the lookup would throw into the catch and the button
-    # would quietly lose its count — which is the whole feature, since nothing else on the
-    # main menu says the house is deciding something.
+    # And for «🗳 Відкрите голосування: N» on «Головна» (StartCommand::countersLine): asked
+    # at render time. Private, the lookup would throw into the catch and the line would
+    # quietly disappear.
     App\Service\BlockVoteService:
         public: true
 

@@ -48,7 +48,7 @@ flat kept as labels, the `QrScan` rule. ROLE_ADMIN, GET only, like the schedule 
 
 ## Bot menu (callback wiring in `config/telegram.php`)
 
-**«Головна» (/start, «🏠 На головну») is the info block only since 07.12.2026** — the sections below are opened from the slash menu (`BotMenuUpdateCommand::MENU`). Under the text stay only the lines that menu lacks: 📱 phone share for somebody not yet recognised, 🗺 Як доїхати?, 🚗 Мої авто, and a linked guard's 🚗 Перевірити номер / 🔐 Вхід у панель. `HomeScreenInfoOnlyTest`.
+**«Головна» (/start, «🏠 На головну») is the info block only since 07.12.2026** — the sections below are opened from the slash menu (`BotMenuUpdateCommand::MENU`). Under the text stays only 📱 phone share for somebody not yet recognised and a linked guard's 🚗 Перевірити номер / 🔐 Вхід у панель; a confirmed resident gets no buttons at all (🗺 → `/route`, 🚗 Мої авто → `/car`, both in the menu since the same day). `HomeScreenInfoOnlyTest`.
 
 | Button | Callback | Slash | Handler |
 |---|---|---|---|
@@ -56,7 +56,7 @@ flat kept as labels, the `QrScan` rule. ROLE_ADMIN, GET only, like the schedule 
 | 📅 Бронювання альтанки (submenu, 28.09.2026) | `pavilion-menu` | `/schedule` | `StartCommand::pavilionMenu()` — holds 🏛 Хто зараз, 📅 Забронювати, 📋 Мої бронювання, 📜 Історія, 📸 Фото |
 | 📅 Забронювати | `schedule-pavilion` | — | `SchedulePavilion` (conversation) |
 | 📋 Мої бронювання | `own-schedule` | — | `OwnSchedule` |
-| 🗺 Як доїхати? (main menu, beside FAQ) | `type:route` | — | `RouteCommand` |
+| 🗺 Як доїхати? | `type:route` | `/route` | `RouteCommand` |
 | 📜 Історія бронювань | `booking-history` + `bh:week:YYYY-Www` | `/history` | `BookingHistory` (weekly paginated, last 30 days, photo status badges) |
 | 📸 Завантажити фото | `photo-upload-info` | `/photo` | `PhotoUploadInfo` (lists open requests) |
 | ℹ️ Інструкція та FAQ | `info-menu` / `info-topic:*` | `/info` | `InfoCommand` (edit `TOPICS` const) |

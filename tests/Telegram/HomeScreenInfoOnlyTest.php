@@ -19,9 +19,17 @@ class HomeScreenInfoOnlyTest extends TestCase
             0,
         );
 
-        foreach (['phone', 'rent', 'services', 'chat', 'problem', 'schedule', 'qr', 'pass', 'info', 'vote', 'debts'] as $command) {
+        foreach (['phone', 'rent', 'services', 'chat', 'problem', 'schedule', 'qr', 'pass', 'info', 'vote', 'debts', 'car', 'route'] as $command) {
             $this->assertContains($command, $slash, "/$command left «Головна» and must be in the menu");
         }
+    }
+
+    public function testRouteIsAnsweredAsACommand(): void
+    {
+        $config = (string)file_get_contents(dirname(__DIR__, 2) . '/config/telegram.php');
+
+        $this->assertStringContainsString("onCommand('route', \\App\\Telegram\\Location\\Command\\RouteCommand::class)", $config);
+        $this->assertStringContainsString("onCommand('car', ", $config);
     }
 
     public function testTheHomeScreenSaysWhereTheSectionsWent(): void

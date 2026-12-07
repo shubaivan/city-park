@@ -5,7 +5,9 @@ namespace App\Telegram\Start\Command;
 use App\Service\OsbbContacts;
 use App\Entity\Account;
 use App\Entity\TelegramUser;
+use App\Service\BlockVoteService;
 use App\Service\CleaningStaffService;
+use App\Repository\ComplaintRepository;
 use App\Telegram\Cleaning\Command\CleaningReportCommand;
 use App\Service\ComplaintService;
 use App\Service\PropertyRegistry;
@@ -16,7 +18,6 @@ use App\Service\TelegramUserService;
 use App\Telegram\Guard\Command\GuardCommand;
 use App\Telegram\Guard\Command\GuardPanelLoginCommand;
 use App\Telegram\CarPlate\Command\CarPlateCheck;
-use App\Telegram\CarPlate\Command\CarPlateCommand;
 use App\Telegram\ApprovePhone\Command\ApprovePhoneCommand;
 use SergiX44\Nutgram\Handlers\Type\Command;
 use SergiX44\Nutgram\Nutgram;
@@ -58,7 +59,7 @@ class StartCommand extends Command
                 . 'Оберіть:';
             $markup = self::cleaningMenuMarkup();
         } else {
-            $text = self::header($bot, $account) . self::phoneHint($bot, $account) . self::chairBlock($account) . self::debtBlock($bot, $account) . self::menuPointer($bot, $account);
+            $text = self::header($bot, $account) . self::phoneHint($bot, $account) . self::chairBlock($account) . self::debtBlock($bot, $account) . self::countersLine($bot, $account) . self::menuPointer($bot, $account);
             $markup = self::mainMenuMarkup($bot, $account);
         }
 
@@ -71,7 +72,14 @@ class StartCommand extends Command
             }
         }
 
-        $bot->sendMessage(text: $text, parse_mode: ParseMode::HTML, reply_markup: $markup);
+        // A confirmed resident's «Головна» has no buttons at all: send no keyboard rather
+        // than an empty one. The edit above keeps the empty markup — that is what clears
+        // the previous screen's buttons.
+        $bot->sendMessage(
+            text: $text,
+            parse_mode: ParseMode::HTML,
+            reply_markup: ($markup->inline_keyboard ?? []) === [] ? null : $markup,
+        );
     }
 
     /**
@@ -517,6 +525,45 @@ class StartCommand extends Command
     }
 
     /**
+     * «🗳 Відкрите голосування: 1 · 📝 Ваші заявки: 2» — what the counts on the old
+     * buttons said, as one line (Иван, 07.12.2026). Only non-zero items; nothing at all
+     * when both are zero or the reader has no flat. Votes are the ones this flat may vote
+     * in; заявки are this flat's own that are not closed.
+     *
+     * Decoration: a failed count drops its item, never the screen.
+     */
+    private static function countersLine(Nutgram $bot, ?Account $account): string
+    {
+        if (!$account instanceof Account) {
+            return '';
+        }
+
+        $items = [];
+
+        try {
+            $votes = $bot->getContainer()->get(BlockVoteService::class);
+            $open = $votes instanceof BlockVoteService ? $votes->openVoteCount($account) : 0;
+
+            if ($open > 0) {
+                $items[] = sprintf('🗳 Відкрите голосування: <b>%d</b>', $open);
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            $complaints = $bot->getContainer()->get(ComplaintRepository::class);
+            $mine = $complaints instanceof ComplaintRepository ? $complaints->countOpen($account) : 0;
+
+            if ($mine > 0) {
+                $items[] = sprintf('📝 Ваші заявки: <b>%d</b>', $mine);
+            }
+        } catch (\Throwable) {
+        }
+
+        return $items === [] ? '' : implode(' · ', $items) . "\n\n";
+    }
+
+    /**
      * The last line of «Головна»: where the sections went. The guard's post phone (a guard
      * id with no flat) keeps «Оберіть:» — its whole screen is the one button under it.
      */
@@ -594,10 +641,13 @@ class StartCommand extends Command
         // «Головна» is the info block only (Иван, 07.12.2026): a dozen buttons under it
         // that repeated the bot's slash menu were all anybody looked at, and the flat, the
         // debt and the contacts above them went unread. Every section is opened from the
-        // menu (BotMenuUpdateCommand::MENU). What stays here is what that menu has no line
-        // for — and the phone button of somebody the bot does not know yet, because the
-        // hint above it says «кнопка нижче» and it is the one step that opens the rest.
+        // menu (BotMenuUpdateCommand::MENU), /route and /car included. What stays here is a
+        // linked guard's two tools and the phone button of somebody the bot does not know
+        // yet: the hint above it says «кнопка нижче», and it is the step that opens the rest.
+        // Usually that is nothing; Nutgram leaves the row list uninitialised until the first
+        // addRow(), so it is set here for send() to be able to ask.
         $markup = InlineKeyboardMarkup::make();
+        $markup->inline_keyboard = [];
 
         $phoneState = self::phoneState($bot, $account);
 
@@ -618,14 +668,6 @@ class StartCommand extends Command
                 '🔐 Вхід у панель',
                 callback_data: GuardPanelLoginCommand::MENU_CALLBACK,
             ));
-        }
-
-        $markup->addRow(InlineKeyboardButton::make('🗺 Як доїхати?', callback_data: 'type:route'));
-
-        if ($account instanceof Account) {
-            $markup->addRow(
-                InlineKeyboardButton::make('🚗 Мої авто', callback_data: CarPlateCommand::MENU_CALLBACK),
-            );
         }
 
         return $markup;
