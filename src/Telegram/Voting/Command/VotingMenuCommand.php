@@ -124,6 +124,12 @@ class VotingMenuCommand
         return $this->telegramUserService->resolveAccount($user);
     }
 
+    /** @return Account[] */
+    private function objects(Account $account, BlockVoteCampaign $campaign): array
+    {
+        return $this->voteService->votingObjects($account, $this->telegramUserService->getCurrentUser(), $campaign);
+    }
+
     /**
      * Somebody tapped «↗️ Проголосувати в боті» under the post in the residents' chat.
      *
@@ -139,7 +145,7 @@ class VotingMenuCommand
         $campaign = $campaignId > 0 ? $this->campaignRepository->find($campaignId) : null;
 
         if (!$account || !$campaign || !$this->voteService->isVotable($campaign)
-            || !$this->voteService->isEligibleVoter($account, $campaign)) {
+            || $this->objects($account, $campaign) === []) {
             $this->renderMenu($bot, edit: false);
 
             return;
@@ -220,7 +226,7 @@ class VotingMenuCommand
         return array_values(array_filter(
             $this->campaignRepository->findOpen(),
             fn(BlockVoteCampaign $c) => $this->voteService->isVotable($c)
-                && $this->voteService->isEligibleVoter($account, $c)
+                && $this->objects($account, $c) !== []
         ));
     }
 
@@ -257,7 +263,7 @@ class VotingMenuCommand
         $lines[] = '';
         $lines[] = sprintf('Відкритих голосувань: <b>%d</b>.', $total);
         $lines[] = self::whatThisIs($shown);
-        $lines[] = '<i>Один акаунт — один голос. Голос остаточний: змінити його не можна.</i>';
+        $lines[] = '<i>Один об\'єкт — один голос. Голос остаточний: змінити його не можна.</i>';
 
         if ($pages > 1) {
             $lines[] = '';
@@ -400,7 +406,7 @@ class VotingMenuCommand
         $campaign = $campaignId > 0 ? $this->campaignRepository->find($campaignId) : null;
 
         if (!$account || !$campaign || !$this->voteService->isVotable($campaign)
-            || !$this->voteService->isEligibleVoter($account, $campaign)) {
+            || $this->objects($account, $campaign) === []) {
             $this->renderMenu($bot, edit: true, notice: '⚠️ Це голосування більше недоступне.');
 
             return;
@@ -434,9 +440,23 @@ class VotingMenuCommand
         bool $refreshing = false,
     ): void {
         $tally = $this->ballotRepository->tally($campaign);
-        $ballot = $this->ballotRepository->findOneByCampaignAndVoter($campaign, $account);
-        $mine = $ballot === null ? null : $ballot->getValue();
-        $voted = $mine === null ? '' : ($mine ? "\n<i>Ваш голос: За</i>" : "\n<i>Ваш голос: Проти</i>");
+        $objects = $this->objects($account, $campaign) ?: [$account];
+        $several = count($objects) > 1;
+        $ballots = [];
+        $voted = '';
+
+        foreach ($objects as $object) {
+            $mine = $this->ballotRepository->findOneByCampaignAndVoter($campaign, $object)?->getValue();
+            $ballots[] = [$object, $mine];
+
+            if ($mine !== null) {
+                $voted .= sprintf(
+                    "\n<i>Ваш голос%s: %s</i>",
+                    $several ? ' від ' . self::esc($object->getPlaceLabel()) : '',
+                    $mine ? 'За' : 'Проти',
+                );
+            }
+        }
 
         $lines = [];
 
@@ -484,7 +504,7 @@ class VotingMenuCommand
         }
 
         $lines[] = '';
-        $lines[] = '<i>Один акаунт — один голос. Голос остаточний: змінити його не можна.</i>';
+        $lines[] = '<i>Один об\'єкт — один голос. Голос остаточний: змінити його не можна.</i>';
 
         $id = $campaign->getId();
         $yes = $campaign->isQuestion() ? '👍 За' : 'За блокування';
@@ -494,16 +514,19 @@ class VotingMenuCommand
 
         // Once cast, the row becomes a statement rather than a choice: a live button under
         // a final vote invites a tap that can only be refused.
-        $markup->addRow($mine === null
-            ? InlineKeyboardButton::make($yes, callback_data: 'bvote:' . $id . ':yes')
-            : InlineKeyboardButton::make(
-                $mine ? '✅ Ви проголосували: За' : '✅ Ви проголосували: Проти',
-                callback_data: self::NOOP_CALLBACK,
-            ),
-            ...($mine === null
-                ? [InlineKeyboardButton::make($no, callback_data: 'bvote:' . $id . ':no')]
-                : []),
-        );
+        foreach ($ballots as [$object, $mine]) {
+            $unit = $several ? ' · ' . $object->getUnitLabel() : '';
+            $markup->addRow($mine === null
+                ? InlineKeyboardButton::make($yes . $unit, callback_data: 'bvote:' . $id . ':yes:' . $object->getId())
+                : InlineKeyboardButton::make(
+                    ($mine ? '✅ Ви проголосували: За' : '✅ Ви проголосували: Проти') . $unit,
+                    callback_data: self::NOOP_CALLBACK,
+                ),
+                ...($mine === null
+                    ? [InlineKeyboardButton::make($no . $unit, callback_data: 'bvote:' . $id . ':no:' . $object->getId())]
+                    : []),
+            );
+        }
 
         $markup->addRow(InlineKeyboardButton::make(
             '🔄 Оновити',
@@ -689,22 +712,35 @@ class VotingMenuCommand
 
     private function castVote(Nutgram $bot, string $data): void
     {
-        // bvote:<id>:yes|no
+        // bvote:<id>:yes|no[:<account id>]
         $parts = explode(':', $data);
         $campaignId = (int)($parts[1] ?? 0);
         $value = ($parts[2] ?? '') === 'yes';
+        $objectId = isset($parts[3]) ? (int)$parts[3] : null;
 
         $account = $this->currentAccount($bot);
         $campaign = $campaignId > 0 ? $this->campaignRepository->find($campaignId) : null;
+        $voter = null;
 
-        if (!$account || !$campaign || !$this->voteService->isVotable($campaign) || !$this->voteService->isEligibleVoter($account, $campaign)) {
+        if ($account && $campaign && $this->voteService->isVotable($campaign)) {
+            foreach ($this->objects($account, $campaign) as $object) {
+                if ($objectId === null || $object->getId() === $objectId) {
+                    $voter = $object;
+                    break;
+                }
+            }
+        }
+
+        if ($voter === null) {
             $this->renderMenu($bot, edit: true, notice: '⚠️ Це голосування більше недоступне.');
             return;
         }
 
+        $place = self::esc($voter->getPlaceLabel());
+
         $result = $this->voteService->recordVote(
             $campaign,
-            $account,
+            $voter,
             $value,
             $this->telegramUserService->getCurrentUser(),
         );
@@ -717,7 +753,8 @@ class VotingMenuCommand
             // Says what their vote is rather than only refusing: somebody tapping again is
             // usually checking, not attacking the rule.
             $this->renderCard($bot, $campaign, $account, true, $standalone, sprintf(
-                'ℹ️ Ви вже проголосували: <b>%s</b>. Голос змінити не можна.',
+                'ℹ️ Від %s ви вже проголосували: <b>%s</b>. Голос змінити не можна.',
+                $place,
                 $result['value'] ? 'За' : 'Проти',
             ));
 
@@ -726,11 +763,12 @@ class VotingMenuCommand
 
         if ($result['passed']) {
             $notice = sprintf(
-                '✅ Ваш голос враховано. Рішення ухвалено: <b>%s</b> заблоковано.',
+                '✅ Ваш голос від %s враховано. Рішення ухвалено: <b>%s</b> заблоковано.',
+                $place,
                 $this->voteService->candidateLabel($campaign->getCandidate())
             );
         } else {
-            $notice = '✅ Ваш голос враховано.';
+            $notice = sprintf('✅ Ваш голос від %s враховано.', $place);
         }
 
         $this->renderCard($bot, $campaign, $account, true, $standalone, $notice);

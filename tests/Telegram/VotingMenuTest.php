@@ -58,7 +58,7 @@ class VotingMenuTest extends TestCase
         }
 
         // The ones built by concatenation, which no constant can stand for.
-        foreach (['^bvote:\d+:(yes|no)$', '^vote:(?:drop:\d+|noop)$'] as $pattern) {
+        foreach (['^bvote:\d+:(yes|no)(?::\d+)?$', '^vote:(?:drop:\d+|noop)$'] as $pattern) {
             $this->assertStringContainsString($pattern, $config);
         }
 
