@@ -347,7 +347,7 @@ class PropertyRegistry
 
         return array_values(array_filter(
             array_merge([], ...array_map(fn (Account $sibling): array => $this->owners($sibling), $siblings)),
-            static fn (TelegramUser $user): bool => $user->getRole() === TelegramUser::ROLE_OWNER,
+            static fn (TelegramUser $user): bool => $user->owesForTheFlat(),
         ));
     }
 

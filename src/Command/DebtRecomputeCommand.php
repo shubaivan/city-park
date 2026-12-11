@@ -7,6 +7,7 @@ use App\Entity\AccountStatusLog;
 use App\Repository\AccountRepository;
 use App\Service\AccountStatusAuditor;
 use App\Service\DebtPolicy;
+use App\Service\OwnerGroupService;
 use App\Service\PavilionPhotoService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -33,6 +34,7 @@ class DebtRecomputeCommand extends Command
         private Nutgram $bot,
         private AccountStatusAuditor $auditor,
         private PavilionPhotoService $photoService,
+        private OwnerGroupService $ownerGroups,
     ) {
         parent::__construct();
     }
@@ -104,11 +106,11 @@ class DebtRecomputeCommand extends Command
             $this->em->persist($account);
             $blockedCount++;
 
-            foreach ($account->getUsers() as $user) {
+            foreach ($this->ownerGroups->recipientsOf($account) as $user) {
                 if (!$user->getChatId()) continue;
                 try {
                     $this->bot->sendMessage(
-                        text: sprintf(
+                        text: OwnerGroupService::objectLine($account) . sprintf(
                             "🚫 Вас <b>ЗАБЛОКОВАНО</b> через борг: <b>%s грн</b>\n\n"
                             . "Персональний поріг для вашої квартири: <b>%s грн</b>\n"
                             . "<i>(площа × тариф ОСББ × 1.5 = 150%% місячної плати)</i>\n\n"
@@ -159,11 +161,11 @@ class DebtRecomputeCommand extends Command
             $this->em->persist($account);
             $unblockedCount++;
 
-            foreach ($account->getUsers() as $user) {
+            foreach ($this->ownerGroups->recipientsOf($account) as $user) {
                 if (!$user->getChatId()) continue;
                 try {
                     $this->bot->sendMessage(
-                        text: sprintf(
+                        text: OwnerGroupService::objectLine($account) . sprintf(
                             "✅ <b>Доступ до бронювання відновлено</b>.\n\n"
                             . "Ваш поточний борг <b>%s грн</b> тепер у межах персонального порогу <b>%s грн</b>\n"
                             . "<i>(площа × тариф ОСББ × 1.5 = 150%% місячної плати)</i>.\n\n"

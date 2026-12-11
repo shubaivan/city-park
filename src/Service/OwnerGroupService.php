@@ -3,6 +3,7 @@
 namespace App\Service;
 
 use App\Entity\Account;
+use App\Entity\TelegramUser;
 use App\Repository\AccountRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -143,5 +144,36 @@ class OwnerGroupService
             $this->accounts->findGroupSiblings($account),
             static fn (Account $sibling): bool => $sibling->getId() !== $account->getId(),
         ));
+    }
+
+    /** @return TelegramUser[] */
+    public function recipientsOf(Account $account): array
+    {
+        $own = $account->getUsers()->toArray();
+
+        if ($own !== []) {
+            return $own;
+        }
+
+        $owners = [];
+
+        foreach ($this->siblings($account) as $sibling) {
+            foreach ($sibling->getUsers() as $user) {
+                if ($user->owesForTheFlat()) {
+                    $owners[] = $user;
+                }
+            }
+        }
+
+        return $owners;
+    }
+
+    public static function objectLine(Account $account): string
+    {
+        return sprintf(
+            "📍 <b>%s</b> · о/р %s\n\n",
+            htmlspecialchars($account->getPlaceLabel(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            $account->getAccountNumber(),
+        );
     }
 }

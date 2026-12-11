@@ -3,6 +3,7 @@
 namespace App\Tests\Service;
 
 use App\Entity\Account;
+use App\Entity\TelegramUser;
 use App\Repository\AccountRepository;
 use App\Service\OwnerGroupService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -190,5 +191,29 @@ class OwnerGroupRulesTest extends TestCase
 
         $this->assertNull($flat->getOwnerGroupId());
         $this->assertNull($parking->getOwnerGroupId());
+    }
+
+    public function testAnObjectWithNobodyOnItIsNotifiedThroughTheGroupOwnersButNotTenants(): void
+    {
+        $flat = $this->account(85, 85);
+        $parking = $this->account(138, 85);
+        $owner = $this->resident('Власник', TelegramUser::ROLE_OWNER, $flat);
+        $unlabelled = $this->resident('Без ролі', null, $flat);
+        $this->resident('Орендар', TelegramUser::ROLE_TENANT, $flat);
+
+        $this->assertSame([$owner, $unlabelled], $this->service()->recipientsOf($parking));
+        $this->assertCount(3, $this->service()->recipientsOf($flat));
+        $this->assertSame([], $this->service()->recipientsOf($this->account(200)));
+        $this->assertStringContainsString('буд. 19, кв. 138', OwnerGroupService::objectLine($parking));
+    }
+
+    private function resident(string $name, ?string $role, Account $account): TelegramUser
+    {
+        $user = new TelegramUser();
+        $user->setFirstName($name);
+        $user->setRole($role);
+        $account->getUsers()->add($user);
+
+        return $user;
     }
 }
