@@ -2563,6 +2563,7 @@ class AdminController extends AbstractController
         PavilionPhotoService $photoService,
         DebtAnnouncer $announcer,
         ImportArchive $archive,
+        OwnerGroupService $ownerGroups,
     ): Response
     {
         /** @var UploadedFile|null $file */
@@ -2670,11 +2671,11 @@ class AdminController extends AbstractController
                             sprintf('web debt upload: debt=%.2f, threshold=%.2f', $debt, $accountThreshold),
                         );
                         $blocked++;
-                        foreach ($account->getUsers() as $user) {
+                        foreach ($ownerGroups->recipientsOf($account) as $user) {
                             if ($user->getChatId()) {
                                 try {
                                     $bot->sendMessage(
-                                        text: sprintf(
+                                        text: OwnerGroupService::objectLine($account) . sprintf(
                                             "🚫 Вас <b>ЗАБЛОКОВАНО</b> через борг: <b>%s грн</b>\n\n"
                                             . "Персональний поріг для вашої квартири: <b>%s грн</b>\n"
                                             . "<i>(площа × тариф ОСББ × 1.5 = 150%% місячної плати)</i>\n\n"
@@ -2765,11 +2766,11 @@ class AdminController extends AbstractController
             $reset++;
 
             if ($wasInactive && !$keepBlockedByPhoto) {
-                foreach ($account->getUsers() as $user) {
+                foreach ($ownerGroups->recipientsOf($account) as $user) {
                     if ($user->getChatId()) {
                         try {
                             $bot->sendMessage(
-                                text: "✅ Ваш борг <b>повністю погашено</b> — доступ до бронювання відновлено.\n\n"
+                                text: OwnerGroupService::objectLine($account) . "✅ Ваш борг <b>повністю погашено</b> — доступ до бронювання відновлено.\n\n"
                                     . "<i>Нагадуємо: блок вмикається автоматично, якщо борг перевищить персональний поріг (площа × тариф ОСББ × 1.5, тобто 150% місячної плати).</i>",
                                 chat_id: $user->getChatId(),
                                 parse_mode: ParseMode::HTML

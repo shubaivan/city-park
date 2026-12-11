@@ -38,6 +38,7 @@ class AccountAccessService
         private Nutgram $bot,
         private PavilionPhotoService $photoService,
         private AccountStatusAuditor $auditor,
+        private OwnerGroupService $ownerGroups,
     ) {}
 
     /**
@@ -142,7 +143,7 @@ class AccountAccessService
      */
     private function notify(Account $account, string $text, string $kind): void
     {
-        foreach ($account->getUsers() as $user) {
+        foreach ($this->ownerGroups->recipientsOf($account) as $user) {
             /** @var TelegramUser $user */
             if (!$user->getChatId()) {
                 continue;
@@ -150,7 +151,7 @@ class AccountAccessService
 
             try {
                 $this->bot->sendMessage(
-                    text: $text,
+                    text: OwnerGroupService::objectLine($account) . $text,
                     chat_id: $user->getChatId(),
                     parse_mode: ParseMode::HTML,
                 );

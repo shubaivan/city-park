@@ -4,6 +4,7 @@ namespace App\Command;
 
 use App\Repository\AccountRepository;
 use App\Service\DebtPolicy;
+use App\Service\OwnerGroupService;
 use Psr\Log\LoggerInterface;
 use SergiX44\Nutgram\Nutgram;
 use SergiX44\Nutgram\Telegram\Properties\ParseMode;
@@ -24,6 +25,7 @@ class DebtNotifyCommand extends Command
         private AccountRepository $accountRepository,
         private Nutgram $bot,
         private DebtPolicy $debtPolicy,
+        private OwnerGroupService $ownerGroups,
     ) {
         parent::__construct();
     }
@@ -43,7 +45,7 @@ class DebtNotifyCommand extends Command
 
                 $debt = number_format((float)$account->getDebt(), 2, '.', ' ');
 
-                foreach ($account->getUsers() as $user) {
+                foreach ($this->ownerGroups->recipientsOf($account) as $user) {
                     if (!$user->getChatId()) {
                         continue;
                     }
@@ -57,7 +59,8 @@ class DebtNotifyCommand extends Command
 
                     $this->bot->sendMessage(
                         text: sprintf(
-                            "📢 <b>Повідомлення про заборгованість</b>\n\nОсобовий рахунок: <b>%s</b>\nСума боргу: <b>%s грн</b>\n\n⚠️ Наявність боргу блокує можливість бронювання альтанок.\nБудь ласка, сплатіть заборгованість.",
+                            "📢 <b>Повідомлення про заборгованість</b>\n\nОб'єкт: <b>%s</b>\nОсобовий рахунок: <b>%s</b>\nСума боргу: <b>%s грн</b>\n\n⚠️ Наявність боргу блокує можливість бронювання альтанок.\nБудь ласка, сплатіть заборгованість.",
+                            htmlspecialchars($account->getPlaceLabel(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
                             $account->getAccountNumber(),
                             $debt
                         ),
