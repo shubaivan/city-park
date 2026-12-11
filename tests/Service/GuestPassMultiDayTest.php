@@ -8,6 +8,7 @@ use App\Entity\QrScan;
 use App\Repository\GuestPassRepository;
 use App\Repository\QrScanRepository;
 use App\Service\GuestPassService;
+use App\Service\OwnerGroupService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -34,6 +35,7 @@ class GuestPassMultiDayTest extends TestCase
             $this->createMock(EntityManagerInterface::class),
             $bot ?? $this->createMock(Nutgram::class),
             new NullLogger(),
+            $this->createMock(OwnerGroupService::class),
             'test-secret',
         );
     }

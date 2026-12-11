@@ -132,8 +132,13 @@ class GuestPassWiringTest extends TestCase
         preg_match_all("/onCallbackQueryData\(\s*'([^']+)'/", $config, $matches);
         $this->assertNotEmpty($matches[1]);
 
-        foreach (array_keys(\App\Service\GuestPassService::DAY_OPTIONS) as $days) {
-            $callback = \App\Telegram\GuestPass\Command\GuestPassCreate::DAYS_PREFIX . $days;
+        $callbacks = array_map(
+            static fn (int $days): string => \App\Telegram\GuestPass\Command\GuestPassCreate::DAYS_PREFIX . $days,
+            array_keys(\App\Service\GuestPassService::DAY_OPTIONS),
+        );
+        $callbacks[] = \App\Telegram\GuestPass\Command\GuestPassCreate::OBJECT_PREFIX . 657;
+
+        foreach ($callbacks as $callback) {
 
             foreach ($matches[1] as $pattern) {
                 // As Nutgram's Handler::matching() builds it: always a regex, always anchored.

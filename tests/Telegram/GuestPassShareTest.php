@@ -48,6 +48,7 @@ class GuestPassShareTest extends KernelTestCase
         (new \ReflectionProperty(GuestPass::class, 'id'))->setValue($pass, 3);
 
         $passes = $this->createMock(GuestPassService::class);
+        $passes->method('objectsFor')->willReturnCallback(static fn (Account $account): array => [$account]);
         $passes->method('find')->willReturn($pass);
         $passes->method('mintToken')->willReturn('p-3-abc123');
 

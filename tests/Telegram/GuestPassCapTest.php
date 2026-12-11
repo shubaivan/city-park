@@ -58,6 +58,7 @@ class GuestPassCapTest extends KernelTestCase
         $container->set(TelegramUserService::class, $users);
 
         $passes = $this->createMock(GuestPassService::class);
+        $passes->method('objectsFor')->willReturnCallback(static fn (Account $account): array => [$account]);
         $passes->method('mayCreate')->willReturn($mayCreate);
         $passes->method('countedFor')->willReturn($counted);
         $passes->method('liveFor')->willReturn([]);
