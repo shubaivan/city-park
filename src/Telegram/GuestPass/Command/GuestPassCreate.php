@@ -2,6 +2,7 @@
 
 namespace App\Telegram\GuestPass\Command;
 
+use App\Entity\Account;
 use App\Entity\GuestPass;
 use App\Service\GuestPassService;
 use App\Service\PhotoUploadFlow;
@@ -36,10 +37,14 @@ class GuestPassCreate extends Conversation
     /** The length buttons, answered inside this conversation: passnew:days:<days>. */
     public const DAYS_PREFIX = 'passnew:days:';
 
+    public const OBJECT_PREFIX = 'passnew:obj:';
+
     protected ?string $step = 'askLabel';
 
     /** What the resident typed, kept while they pick the length. */
     public ?string $label = null;
+
+    public ?int $accountId = null;
 
     public function __construct(
         private TelegramUserService $telegramUserService,
@@ -84,6 +89,13 @@ class GuestPassCreate extends Conversation
         $bot->isCallbackQuery() && $bot->answerCallbackQuery();
 
         $account = $this->account();
+        $objects = $this->objects();
+
+        if ($this->accountId === null && count($objects) > 1) {
+            $this->askObject($bot, $objects);
+
+            return;
+        }
 
         if (!$this->passes->mayCreate($account)) {
             $bot->sendMessage(
@@ -107,7 +119,9 @@ class GuestPassCreate extends Conversation
         }
 
         $bot->sendMessage(
-            text: "👷 <b>Пропуск для робітників</b>\n\n"
+            text: "👷 <b>Пропуск для робітників</b>\n"
+                . ($this->accountId !== null ? '📍 ' . htmlspecialchars($account->getPlaceLabel(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n" : '')
+                . "\n"
                 . "Напишіть одним рядком номер авто і хто це — так, як скажете охоронцю.\n\n"
                 . "<i>Наприклад: AA1234BB · Бригада, ремонт</i>\n\n"
                 . "До 60 символів — номер авто краще на початку.\n"
@@ -118,6 +132,47 @@ class GuestPassCreate extends Conversation
         );
 
         $this->next('save');
+    }
+
+    /** @param Account[] $objects */
+    private function askObject(Nutgram $bot, array $objects): void
+    {
+        $markup = InlineKeyboardMarkup::make();
+
+        foreach ($objects as $object) {
+            $markup->addRow(InlineKeyboardButton::make(
+                $object->getPlaceLabel(),
+                callback_data: self::OBJECT_PREFIX . $object->getId(),
+            ));
+        }
+
+        $markup->addRow(InlineKeyboardButton::make('⬅️ Скасувати', callback_data: 'cancel'));
+
+        $bot->sendMessage(
+            text: "👷 <b>Для якого об'єкта пропуск?</b>",
+            parse_mode: ParseMode::HTML,
+            reply_markup: $markup,
+        );
+
+        $this->next('saveObject');
+    }
+
+    public function saveObject(Nutgram $bot): void
+    {
+        $data = $bot->isCallbackQuery() ? (string)($bot->callbackQuery()->data ?? '') : '';
+        $id = str_starts_with($data, self::OBJECT_PREFIX) ? (int)substr($data, strlen(self::OBJECT_PREFIX)) : null;
+        $ids = array_map(static fn (Account $object): ?int => $object->getId(), $this->objects());
+
+        if ($id === null || !in_array($id, $ids, true)) {
+            $bot->isCallbackQuery() && $bot->answerCallbackQuery();
+            $this->end();
+            ($this->menu)($bot);
+
+            return;
+        }
+
+        $this->accountId = $id;
+        $this->askLabel($bot);
     }
 
     public function save(Nutgram $bot): void
@@ -210,10 +265,23 @@ class GuestPassCreate extends Conversation
         $this->menu->sendCard($bot, $pass, created: true);
     }
 
-    private function account(): ?\App\Entity\Account
+    private function account(): ?Account
+    {
+        foreach ($this->objects() as $object) {
+            if ($object->getId() === $this->accountId) {
+                return $object;
+            }
+        }
+
+        return $this->objects()[0] ?? null;
+    }
+
+    /** @return Account[] */
+    private function objects(): array
     {
         $user = $this->telegramUserService->getCurrentUser();
+        $account = $user ? $this->telegramUserService->resolveAccount($user) : null;
 
-        return $user ? $this->telegramUserService->resolveAccount($user) : null;
+        return $account ? $this->passes->objectsFor($account) : [];
     }
 }

@@ -86,6 +86,7 @@ class GuestPassCreateLengthTest extends KernelTestCase
         $container->set(TelegramUserService::class, $users);
 
         $passes = $this->createMock(GuestPassService::class);
+        $passes->method('objectsFor')->willReturnCallback(static fn (Account $account): array => [$account]);
         $passes->method('mayCreate')->willReturn(true);
         $passes->method('liveFor')->willReturn([]);
         $container->set(GuestPassService::class, $passes);

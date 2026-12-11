@@ -8,6 +8,7 @@ use App\Entity\QrScan;
 use App\Repository\GuestPassRepository;
 use App\Repository\QrScanRepository;
 use App\Service\GuestPassService;
+use App\Service\OwnerGroupService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -33,6 +34,7 @@ class GuestPassRulesTest extends TestCase
             $this->createMock(EntityManagerInterface::class),
             $this->createMock(Nutgram::class),
             new NullLogger(),
+            $this->createMock(OwnerGroupService::class),
             'test-secret',
         );
     }
@@ -264,9 +266,33 @@ class GuestPassRulesTest extends TestCase
             $this->createMock(EntityManagerInterface::class),
             $bot,
             new NullLogger(),
+            $this->createMock(OwnerGroupService::class),
             'test-secret',
         );
 
         $service->recordScan(QrScan::KIND_GUEST, QrScan::RESULT_OK, null, $this->account(), $this->pass());
+    }
+
+    public function testAnOwnerOfSeveralObjectsChoosesAmongFlatsAndParkingButNotStorage(): void
+    {
+        $flat = (new Account())->setAccountNumber('220085')->setApartmentNumber('85')->setHouseNumber('19');
+        $secondFlat = (new Account())->setAccountNumber('220086')->setApartmentNumber('86')->setHouseNumber('19');
+        $parking = (new Account())->setAccountNumber('217138')->setApartmentNumber('138')->setHouseNumber('19');
+        $storage = (new Account())->setAccountNumber('215012')->setApartmentNumber('12')->setHouseNumber('19');
+
+        $groups = $this->createMock(OwnerGroupService::class);
+        $groups->method('siblings')->willReturn([$secondFlat, $parking, $storage]);
+
+        $service = new GuestPassService(
+            $this->createMock(GuestPassRepository::class),
+            $this->createMock(QrScanRepository::class),
+            $this->createMock(EntityManagerInterface::class),
+            $this->createMock(Nutgram::class),
+            new NullLogger(),
+            $groups,
+            'test-secret',
+        );
+
+        $this->assertSame([$flat, $secondFlat, $parking], $service->objectsFor($flat));
     }
 }

@@ -118,12 +118,13 @@ class GuestPassCommand
     {
         $bot->isCallbackQuery() && $bot->answerCallbackQuery();
 
-        $passes = $this->passes->liveFor($account);
+        $objects = $this->passes->objectsFor($account);
+        $passes = array_merge(...array_map(fn (Account $object): array => $this->passes->liveFor($object), $objects));
         $markup = InlineKeyboardMarkup::make();
 
         foreach ($passes as $pass) {
             $markup->addRow(InlineKeyboardButton::make(
-                self::buttonLabel($pass),
+                (count($objects) > 1 ? $pass->getAccount()?->getUnitLabel() . ' · ' : '') . self::buttonLabel($pass),
                 callback_data: self::CARD_PREFIX . $pass->getId(),
             ));
         }
@@ -543,7 +544,7 @@ class GuestPassCommand
 
         return $pass !== null
             && !$pass->isRevoked()
-            && $pass->getAccount()?->getId() === $account->getId()
+            && in_array($pass->getAccount()?->getId(), array_map(static fn (Account $object): ?int => $object->getId(), $this->passes->objectsFor($account)), true)
                 ? $pass
                 : null;
     }

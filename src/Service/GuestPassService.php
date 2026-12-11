@@ -39,8 +39,18 @@ class GuestPassService
         private EntityManagerInterface $em,
         private Nutgram $bot,
         private LoggerInterface $logger,
+        private OwnerGroupService $ownerGroups,
         private string $appSecret = '',
     ) {}
+
+    /** @return Account[] */
+    public function objectsFor(Account $account): array
+    {
+        return [$account, ...array_values(array_filter(
+            $this->ownerGroups->siblings($account),
+            static fn (Account $sibling): bool => !$sibling->isStorage(),
+        ))];
+    }
 
     /**
      * This pass's scans, newest first — the flat's own answer to «коли прийшли робітники».
