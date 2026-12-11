@@ -71,7 +71,7 @@ class NumbersExplainThemselvesTest extends TestCase
         $source = (string)file_get_contents(__DIR__ . '/../../src/Service/BlockVoteService.php');
 
         $this->assertStringContainsString(
-            'getUsers()->isEmpty()',
+            'recipientsOf($account) !== []',
             $source,
             'an object nobody is linked to cannot vote and must not be counted as if it could',
         );
@@ -80,7 +80,7 @@ class NumbersExplainThemselvesTest extends TestCase
         // but refused, or refused but counted.
         $this->assertSame(
             2,
-            substr_count($source, 'self::mayVote('),
+            substr_count($source, '$this->mayVote('),
             'eligibleVoters() and isEligibleVoter() must ask the same question',
         );
     }

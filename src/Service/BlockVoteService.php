@@ -73,6 +73,7 @@ class BlockVoteService
         private MessageBusInterface $bus,
         private ResidentChatService $residentChat,
         private DeepLink $links,
+        private OwnerGroupService $ownerGroups,
     ) {}
 
     private function now(): \DateTime
@@ -104,7 +105,7 @@ class BlockVoteService
         $out = [];
         foreach ($this->accountRepository->findAll() as $account) {
             /** @var Account $account */
-            if (!self::mayVote($account)) {
+            if (!$this->mayVote($account)) {
                 continue;
             }
             if ($exclude !== null && $account->getId() === $exclude->getId()) {
@@ -120,14 +121,33 @@ class BlockVoteService
      * and the door cannot disagree — a voter who is counted but refused, or refused but
      * counted, is a campaign that adds up wrong.
      */
-    public static function mayVote(Account $account): bool
+    public function mayVote(Account $account): bool
     {
-        return $account->canBookPavilion() && !$account->getUsers()->isEmpty();
+        return $account->canBookPavilion() && $this->ownerGroups->recipientsOf($account) !== [];
+    }
+
+    /** @return Account[] */
+    public function votingObjects(Account $account, ?TelegramUser $user, BlockVoteCampaign $campaign): array
+    {
+        $objects = [$account];
+
+        if ($user === null || $user->owesForTheFlat()) {
+            foreach ($this->ownerGroups->siblings($account) as $sibling) {
+                if ($sibling->getUsers()->isEmpty()) {
+                    $objects[] = $sibling;
+                }
+            }
+        }
+
+        return array_values(array_filter(
+            $objects,
+            fn (Account $object): bool => $this->isEligibleVoter($object, $campaign),
+        ));
     }
 
     public function isEligibleVoter(Account $voter, BlockVoteCampaign $campaign): bool
     {
-        if (!self::mayVote($voter)) {
+        if (!$this->mayVote($voter)) {
             return false;
         }
         // A question excludes nobody — there is no candidate to keep out of their own vote.
@@ -158,7 +178,7 @@ class BlockVoteService
      * Eligibility is asked the same way the menu itself asks it, so the number cannot
      * promise a vote the list then refuses to show.
      */
-    public function openVoteCount(?Account $account): int
+    public function openVoteCount(?Account $account, ?TelegramUser $user = null): int
     {
         if (!$account instanceof Account) {
             return 0;
@@ -167,7 +187,7 @@ class BlockVoteService
         $open = 0;
 
         foreach ($this->campaignRepository->findOpen() as $campaign) {
-            if ($this->isVotable($campaign) && $this->isEligibleVoter($account, $campaign)) {
+            if ($this->isVotable($campaign) && $this->votingObjects($account, $user, $campaign) !== []) {
                 $open++;
             }
         }
@@ -897,7 +917,7 @@ class BlockVoteService
             return sprintf(
                 "<b>%s</b>\n%s\n%s📊 Зараз: «За» <b>%d</b> · «Проти» <b>%d</b> (мешканців з правом голосу: %d)\n"
                 . "🗓 До: <b>%s</b>\n\n"
-                . "Один акаунт — один голос. <b>Голос остаточний</b>: змінити його не можна.\n"
+                . "Один об'єкт — один голос. <b>Голос остаточний</b>: змінити його не можна.\n"
                 . "<i>Це опитування: рішення ухвалює ОСББ, а результат голосування — те, на що воно спиратиметься.</i>\n"
                 . "👉 Проголосувати: меню «🗳️ Голосування» або команда /vote.",
                 htmlspecialchars((string)$campaign->getQuestion(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
@@ -918,7 +938,7 @@ class BlockVoteService
             . "Треба «За»: <b>%d</b> з %d\n"
             . "🗓 До: <b>%s</b>\n\n"
             . "Якщо «За» набере понад 30%%, акаунт буде <b>заблоковано на %d днів</b> — бронювання альтанок стане недоступним. Після цього строку доступ відновиться <b>автоматично</b>.\n\n"
-            . "Один акаунт — один голос. <b>Голос остаточний</b>: змінити його не можна.\n"
+            . "Один об'єкт — один голос. <b>Голос остаточний</b>: змінити його не можна.\n"
             . "👉 Проголосувати: меню «🗳️ Голосування» або команда /vote.",
             $this->candidateLabel($campaign->getCandidate()),
             $tally['yes'],
@@ -936,13 +956,15 @@ class BlockVoteService
      */
     private function broadcastToAccount(Account $account, string $text, ?InlineKeyboardMarkup $markup = null): void
     {
-        foreach ($account->getUsers() as $user) {
+        $prefix = $account->getUsers()->isEmpty() ? OwnerGroupService::objectLine($account) : '';
+
+        foreach ($this->ownerGroups->recipientsOf($account) as $user) {
             if (!$user->getChatId()) {
                 continue;
             }
             try {
                 $this->bot->sendMessage(
-                    text: $text,
+                    text: $prefix . $text,
                     chat_id: $user->getChatId(),
                     parse_mode: ParseMode::HTML,
                     reply_markup: $markup,

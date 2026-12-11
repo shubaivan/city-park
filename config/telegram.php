@@ -137,7 +137,7 @@ $bot->onCallbackQueryData('^svc:edit:\d+$', \App\Telegram\ServiceOffer\Command\S
 $bot->onCommand('services', \App\Telegram\ServiceOffer\Command\ServiceMenuCommand::class);
 
 $bot->onCallbackQueryData(\App\Telegram\Voting\Command\VotingMenuCommand::MENU_CALLBACK, \App\Telegram\Voting\Command\VotingMenuCommand::class);
-$bot->onCallbackQueryData('^bvote:\d+:(yes|no)$', \App\Telegram\Voting\Command\VotingMenuCommand::class);
+$bot->onCallbackQueryData('^bvote:\d+:(yes|no)(?::\d+)?$', \App\Telegram\Voting\Command\VotingMenuCommand::class);
 $bot->onCallbackQueryData(\App\Telegram\Voting\Command\VotingMenuCommand::PAST_CALLBACK, \App\Telegram\Voting\Command\VotingMenuCommand::class);
 $bot->onCallbackQueryData(\App\Telegram\Voting\Command\VotingMenuCommand::REFRESH_CALLBACK, \App\Telegram\Voting\Command\VotingMenuCommand::class);
 // The index and one card per vote: a wall of votes in one message is unreadable at two
