@@ -81,7 +81,7 @@ class PropertyRegistry
                 'type' => $this->type($account),
                 'type_label' => $this->typeLabel($account),
                 'place' => $this->place($account),
-                'owners' => $this->owners($account),
+                'owners' => $this->ownersWithGroup($account, $siblings),
                 'debt' => $debt,
                 'threshold' => $threshold,
                 'over_threshold' => $debt > $threshold,
@@ -325,6 +325,30 @@ class PropertyRegistry
     public function place(Account $account): string
     {
         return $account->getPlaceLabel();
+    }
+
+    /** @return TelegramUser[] */
+    public function ownersOf(Account $account): array
+    {
+        return $this->ownersWithGroup($account, $this->ownerGroups->siblings($account));
+    }
+
+    /**
+     * @param Account[] $siblings
+     * @return TelegramUser[]
+     */
+    private function ownersWithGroup(Account $account, array $siblings): array
+    {
+        $own = $this->owners($account);
+
+        if ($own !== []) {
+            return $own;
+        }
+
+        return array_values(array_filter(
+            array_merge([], ...array_map(fn (Account $sibling): array => $this->owners($sibling), $siblings)),
+            static fn (TelegramUser $user): bool => $user->getRole() === TelegramUser::ROLE_OWNER,
+        ));
     }
 
     /** @return TelegramUser[] */

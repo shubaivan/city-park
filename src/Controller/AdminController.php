@@ -1566,7 +1566,7 @@ class AdminController extends AbstractController
             'threshold' => $debtPolicy->getThresholdFor($account),
             'tariff' => (float)$tariffRepository->getOrCreate($em)->getPricePerMeter(),
             'block' => $blockReasonResolver->resolve($account),
-            'owners' => $account->getUsers(),
+            'owners' => $registry->ownersOf($account),
             'siblings' => $siblings,
             'groupDebt' => array_reduce(
                 $siblings,

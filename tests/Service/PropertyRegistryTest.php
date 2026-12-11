@@ -232,4 +232,22 @@ class PropertyRegistryTest extends TestCase
         $this->assertSame(1, $stats['many_owner'], 'one of them has 3');
         $this->assertSame(0, $stats['unowned']);
     }
+
+    public function testGroupedObjectWithNobodyOnItShowsTheGroupOwner(): void
+    {
+        $flat = $this->account(85, '4100085', '85', '0', 85);
+        $flat->getUsers()->add($this->owner('Іван', 'owner'));
+        $flat->getUsers()->add($this->owner('Орендар', 'tenant'));
+        $second = $this->account(86, '4100086', '86', '0', 85);
+
+        $registry = $this->registry([$flat, $second]);
+        $rows = $registry->overview();
+
+        $this->assertSame(
+            ['Іван'],
+            array_map(static fn (TelegramUser $u): string => (string)$u->getFirstName(), $rows[1]['owners']),
+        );
+        $this->assertSame([], PropertyRegistry::narrow($rows, '', 'unowned', ''));
+        $this->assertSame(0, $registry->stats($rows)['unowned']);
+    }
 }
