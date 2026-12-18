@@ -1,0 +1,448 @@
+openapi: 3.1.0
+info:
+  title: API доступу до воріт ЖК (чернетка для Мклаут)
+  version: 0.1.0
+  description: |
+    Чернетка API, яке ми просимо реалізувати на боці Мклаут, щоб сервер бота ОСББ
+    (Telegram-бот @che_city_park_bot) керував тим, які номери телефонів відкривають які ворота.
+
+    **Принцип.** Хто має доступ, вирішуємо ми: мешканця підтверджує бухгалтер ОСББ
+    у нашій адмінці (за витягом з Держреєстру). Ваша система лише зберігає список номерів
+    і відкриває ворота. Від вас потрібні 3 операції:
+
+    1. список номерів (з фільтром за воротами);
+    2. додати номер;
+    3. видалити номер.
+
+    Редагування немає: щоб змінити дані, ми видаляємо номер і додаємо його знову.
+
+    **Ворота:** в'їзні розпашні ворота на територію ЖК; паркінги в будинках 17, 19, 23, 25, 27
+    (у 21 паркінгу немає); хвіртка. Ідентифікатори воріт — ваші, ми беремо їх з `GET /gates`.
+
+    **Дані.** У кожному запиті ми надсилаємо всі заповнені поля картки: ПІБ, телефон,
+    адресу (вулиця, будинок, під'їзд, квартира), особовий рахунок, роль, інші об'єкти
+    власника (паркомісце, комора) і номери авто. Поле, якого в реєстрі ОСББ немає,
+    приходить як `null`. Фінансових даних (борги, баланси) не передаємо: рішення про доступ
+    ухвалюється на нашому боці, і якщо його треба забрати, ми просто видаляємо номер.
+
+    **Формат.** JSON, UTF-8. Телефон — лише цифри у форматі E.164 без «+» (`380501234567`).
+    Дати — ISO 8601 з часовим поясом.
+
+    **Помилки.** Будь-яка помилка повертає відповідний HTTP-код і тіло `{"code", "message"}`.
+
+    **Безпека.** HTTPS і підпис кожного запиту нашим ключем Ed25519 (див. «Authorize» /
+    схему `signature`). Публічний ключ передамо окремо.
+
+    Усе тут — пропозиція. Формати запитів і відповідей, назви полів, коди — ваші;
+    напишіть, як вам зручно, і ми підлаштуємося. Усі дані в прикладах вигадані.
+servers:
+  - url: https://api.mclaut.example/v1
+    description: Ваш домен (заглушка)
+security:
+  - signature: []
+    timestamp: []
+tags:
+  - name: Ворота
+    description: Перелік воріт і їхні ідентифікатори.
+  - name: Номери
+    description: Додавання, видалення і список номерів.
+  - name: Журнал
+    description: Бажано, наступний крок — не обов'язково для першої версії.
+paths:
+  /gates:
+    get:
+      tags: [Ворота]
+      operationId: listGates
+      summary: Список воріт
+      description: Усі ворота, якими керує ваша система, з їхніми ідентифікаторами.
+      responses:
+        '200':
+          description: Список воріт
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Gate' }
+              example:
+                items:
+                  - { id: entrance, name: "В'їзні розпашні ворота на територію ЖК", type: entrance, house: null }
+                  - { id: parking_17, name: 'Паркінг, будинок 17', type: parking, house: '17' }
+                  - { id: parking_19, name: 'Паркінг, будинок 19', type: parking, house: '19' }
+                  - { id: parking_23, name: 'Паркінг, будинок 23', type: parking, house: '23' }
+                  - { id: parking_25, name: 'Паркінг, будинок 25', type: parking, house: '25' }
+                  - { id: parking_27, name: 'Паркінг, будинок 27', type: parking, house: '27' }
+                  - { id: wicket, name: Хвіртка, type: wicket, house: null }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /phones:
+    get:
+      tags: [Номери]
+      operationId: listPhones
+      summary: Список номерів
+      description: |
+        Повні картки номерів. Без `gate_id` — усі номери; з `gate_id` — лише ті,
+        що мають доступ до цих воріт. Нам це потрібно для щоденної звірки
+        нашого списку з вашим.
+      parameters:
+        - name: gate_id
+          in: query
+          required: false
+          description: Ідентифікатор воріт з `GET /gates`.
+          schema: { type: string }
+          example: parking_19
+        - name: phone
+          in: query
+          required: false
+          description: Перевірити один номер (лише цифри, E.164 без «+»).
+          schema: { $ref: '#/components/schemas/PhoneNumber' }
+      responses:
+        '200':
+          description: Список карток
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/PhoneRecord' }
+              example:
+                items:
+                  - &record_owner
+                    phone: '380501234567'
+                    full_name: Іваненко Іван Іванович
+                    role: owner
+                    address: { street: Козацька, house: '19', entrance: 2, apartment: '45' }
+                    account_number: '220045'
+                    units:
+                      - { type: parking, number: '138', account_number: '217138' }
+                    car_plates:
+                      - { plate: AA1234BC, parking_spot: '138' }
+                    gates: [entrance, parking_19, wicket]
+                    created_at: '2026-12-18T10:15:00+02:00'
+                    updated_at: '2026-12-18T10:15:00+02:00'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Ворота з таким `gate_id` не існують
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: gate_not_found, message: 'Ворота parking_21 не знайдено' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+    post:
+      tags: [Номери]
+      operationId: addPhone
+      summary: Додати номер
+      description: |
+        Додає номер з повною карткою і переліком воріт.
+
+        **Ідемпотентність.** Якщо номер уже має доступ до всіх переданих воріт — відповідь
+        `200` з поточним станом, нічого не змінюється. Якщо номер є, але частини воріт
+        у нього немає — ці ворота додаються, відповідь `201`. Тому повтор запиту
+        (наприклад, після таймауту) безпечний.
+
+        Дані картки ми не редагуємо через цей запит: щоб їх змінити, видаляємо номер
+        (`DELETE`) і додаємо знову.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhoneRecordInput' }
+            examples:
+              owner:
+                summary: Власник квартири з паркомісцем і авто
+                value:
+                  phone: '380501234567'
+                  full_name: Іваненко Іван Іванович
+                  role: owner
+                  address: { street: Козацька, house: '19', entrance: 2, apartment: '45' }
+                  account_number: '220045'
+                  units:
+                    - { type: parking, number: '138', account_number: '217138' }
+                  car_plates:
+                    - { plate: AA1234BC, parking_spot: '138' }
+                  gates: [entrance, parking_19, wicket]
+              tenant:
+                summary: Орендар без авто (лише вхід і хвіртка)
+                value:
+                  phone: '380671112233'
+                  full_name: Петренко Олена Петрівна
+                  role: tenant
+                  address: { street: Козацька, house: '23', entrance: 1, apartment: '12' }
+                  account_number: '410012'
+                  units: []
+                  car_plates: []
+                  gates: [entrance, wicket]
+      responses:
+        '201':
+          description: Номер додано (або додано нові ворота до наявного номера)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhoneRecord' }
+              example: *record_owner
+        '200':
+          description: Номер уже мав доступ до всіх цих воріт — нічого не змінено
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhoneRecord' }
+              example: *record_owner
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Один з `gates` не існує
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: gate_not_found, message: 'Ворота parking_21 не знайдено' }
+        '422':
+          description: Дані не пройшли перевірку
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: validation_failed, message: 'phone: очікується 12 цифр, приклад 380501234567' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /phones/{phone}:
+    delete:
+      tags: [Номери]
+      operationId: removePhone
+      summary: Видалити номер
+      description: |
+        З `gate_id` — забирає доступ лише до цих воріт; без `gate_id` — до всіх воріт
+        і видаляє картку.
+
+        **Ідемпотентність.** Якщо номера (або його доступу до цих воріт) немає —
+        `404 phone_not_found`. Для нас це означає «вже видалено», тож повтор безпечний.
+      parameters:
+        - name: phone
+          in: path
+          required: true
+          description: Лише цифри, E.164 без «+».
+          schema: { $ref: '#/components/schemas/PhoneNumber' }
+        - name: gate_id
+          in: query
+          required: false
+          description: Ворота, з яких прибрати номер. Не передано — з усіх.
+          schema: { type: string }
+          example: parking_19
+      responses:
+        '204':
+          description: Видалено
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Номера немає (або він не має доступу до цих воріт)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: phone_not_found, message: 'Номер 380501234567 не має доступу до parking_19' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /events:
+    get:
+      tags: [Журнал]
+      operationId: listEvents
+      summary: Журнал відкривань (бажано, наступний крок)
+      description: |
+        Хто і коли відкривав ворота. Не обов'язково для першої версії — якщо у вашої
+        системи такий журнал уже є, нам вистачить доступу на читання.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+          example: '2026-12-18T00:00:00+02:00'
+        - name: to
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+          example: '2026-12-18T23:59:59+02:00'
+        - name: gate_id
+          in: query
+          required: false
+          schema: { type: string }
+          example: parking_19
+      responses:
+        '200':
+          description: Події за період
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/GateEvent' }
+              example:
+                items:
+                  - { id: 98765, gate_id: parking_19, phone: '380501234567', method: call, opened_at: '2026-12-18T08:12:31+02:00' }
+                  - { id: 98766, gate_id: entrance, phone: '380671112233', method: app, opened_at: '2026-12-18T08:40:02+02:00' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+components:
+  securitySchemes:
+    signature:
+      type: apiKey
+      in: header
+      name: X-Signature
+      description: |
+        Підпис запиту ключем Ed25519 (наш приватний ключ; ви перевіряєте нашим публічним,
+        який ми передамо окремо). Значення — base64 від 64-байтового підпису рядка:
+
+        ```
+        METHOD + "\n" + PATH_WITH_QUERY + "\n" + X-Timestamp + "\n" + hex(sha256(body))
+        ```
+
+        Приклад для `DELETE /v1/phones/380501234567?gate_id=parking_19` (тіло порожнє):
+
+        ```
+        DELETE
+        /v1/phones/380501234567?gate_id=parking_19
+        1797588900
+        e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+        ```
+
+        Підпис невірний — `401 invalid_signature`. Секрет на вашому боці не зберігається,
+        лише публічний ключ.
+    timestamp:
+      type: apiKey
+      in: header
+      name: X-Timestamp
+      description: |
+        Час запиту, Unix-секунди (UTC). Запит, старший або новіший за ±5 хвилин
+        від вашого часу, відхиляється (`401 expired_timestamp`) — це захист від повтору
+        перехопленого запиту.
+
+  schemas:
+    PhoneNumber:
+      type: string
+      pattern: '^380\d{9}$'
+      description: Лише цифри, E.164 без «+».
+      example: '380501234567'
+
+    Gate:
+      type: object
+      required: [id, name, type]
+      properties:
+        id: { type: string, description: Ваш ідентифікатор воріт., example: parking_19 }
+        name: { type: string, example: 'Паркінг, будинок 19' }
+        type: { type: string, enum: [entrance, parking, wicket], description: 'entrance — в''їзні ворота ЖК, parking — паркінг будинку, wicket — хвіртка.' }
+        house: { type: [string, 'null'], description: Номер будинку для паркінгу., example: '19' }
+
+    Address:
+      type: object
+      required: [street, house, apartment]
+      properties:
+        street: { type: string, example: Козацька }
+        house: { type: string, example: '19' }
+        entrance: { type: [integer, 'null'], description: "Під'їзд (якщо відомий).", example: 2 }
+        apartment: { type: string, description: Номер квартири., example: '45' }
+
+    Unit:
+      type: object
+      description: Інший об'єкт того самого власника (паркомісце чи комора).
+      required: [type, number]
+      properties:
+        type: { type: string, enum: [parking, storage], description: 'parking — паркомісце, storage — комора.' }
+        number: { type: string, example: '138' }
+        account_number: { type: [string, 'null'], description: Особовий рахунок об'єкта., example: '217138' }
+
+    CarPlate:
+      type: object
+      required: [plate]
+      properties:
+        plate: { type: string, description: Номер авто латиницею без пробілів., example: AA1234BC }
+        parking_spot: { type: [string, 'null'], description: 'Паркомісце, як його вказав мешканець.', example: '138' }
+
+    PhoneRecordInput:
+      type: object
+      required: [phone, full_name, role, address, account_number, gates]
+      properties:
+        phone: { $ref: '#/components/schemas/PhoneNumber' }
+        full_name:
+          type: [string, 'null']
+          description: ПІБ як у реєстрі ОСББ. `null`, якщо ще не внесено.
+          example: Іваненко Іван Іванович
+        role:
+          type: [string, 'null']
+          enum: [owner, family, tenant, null]
+          description: 'owner — власник, family — член сім''ї, tenant — орендар; `null` — не вказано.'
+        address: { $ref: '#/components/schemas/Address' }
+        account_number:
+          type: string
+          description: Особовий рахунок квартири в ОСББ.
+          example: '220045'
+        units:
+          type: array
+          description: Паркомісця і комори того самого власника.
+          items: { $ref: '#/components/schemas/Unit' }
+        car_plates:
+          type: array
+          description: Номери авто домогосподарства (необов'язково; якщо ваші ворота їх не використовують — ігноруйте).
+          items: { $ref: '#/components/schemas/CarPlate' }
+        gates:
+          type: array
+          minItems: 1
+          description: Ворота, до яких надати доступ (`id` з `GET /gates`).
+          items: { type: string }
+          example: [entrance, parking_19, wicket]
+
+    PhoneRecord:
+      allOf:
+        - $ref: '#/components/schemas/PhoneRecordInput'
+        - type: object
+          required: [created_at, updated_at]
+          properties:
+            created_at: { type: string, format: date-time, description: Коли номер додано у вашу систему. }
+            updated_at: { type: string, format: date-time, description: Остання зміна доступу (додано/прибрано ворота). }
+
+    GateEvent:
+      type: object
+      required: [id, gate_id, phone, opened_at]
+      properties:
+        id: { type: integer }
+        gate_id: { type: string }
+        phone: { $ref: '#/components/schemas/PhoneNumber' }
+        method: { type: string, enum: [call, app], description: 'call — дзвінок на номер воріт, app — ваш застосунок.' }
+        opened_at: { type: string, format: date-time }
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, description: Машинний код помилки., example: invalid_signature }
+        message: { type: string, description: Пояснення для людини., example: Підпис не збігається }
+
+  responses:
+    BadRequest:
+      description: Некоректний запит (не JSON, невідомий параметр тощо)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: invalid_request, message: 'Тіло запиту не є коректним JSON' }
+    Unauthorized:
+      description: Немає підпису, підпис невірний або час запиту поза вікном ±5 хв
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            signature:
+              value: { code: invalid_signature, message: Підпис не збігається }
+            timestamp:
+              value: { code: expired_timestamp, message: 'X-Timestamp поза вікном ±5 хв' }
+    ServerError:
+      description: Внутрішня помилка — ми повторимо запит пізніше
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { code: internal_error, message: Спробуйте пізніше }
