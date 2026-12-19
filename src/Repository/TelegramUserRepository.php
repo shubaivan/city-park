@@ -61,6 +61,17 @@ class TelegramUserRepository extends ServiceEntityRepository
         $this->getEntityManager()->flush();
     }
 
+    /** @return TelegramUser[] Bot users with a Telegram id and no особовий рахунок. */
+    public function findUnlinkedWithTelegram(): array
+    {
+        return $this->createQueryBuilder('u')
+            ->andWhere('u.account IS NULL')
+            ->andWhere('u.telegram_id IS NOT NULL')
+            ->orderBy('u.id')
+            ->getQuery()
+            ->getResult();
+    }
+
     /**
      * Find the Account a phone number belongs to as a "умовний власник"
      * (conditional owner). Conditional owners are stored as additional_phones
