@@ -324,6 +324,41 @@
                     </div>
                 </div>
 
+                {# ---------- «📄 Витяг» — right where people are linked to objects ----------
+                   The admin who just linked somebody often has their extract in hand (sent in
+                   Viber/WhatsApp), so it is uploaded here without a trip to the object card.
+                   Every upload is a new version; history and deleting live on the object card. #}
+                {% if account and is_granted('ROLE_ADMIN') %}
+                <div class="card res-card" id="extract">
+                    <div class="card-header">📄 Витяг з реєстру</div>
+                    <div class="card-body p-3">
+                        {% for obj in [account]|merge(siblings) %}
+                            {% set ex = extracts[obj.id]|default(null) %}
+                            <div class="{{ loop.last ? '' : 'mb-3 pb-2 border-bottom' }}">
+                                <div class="mb-1">
+                                    <a href="{{ path('app_admin_object', {id: obj.id}) }}#extract"><b>{{ registry.place(obj) }}</b></a>
+                                    {% if ex %}
+                                        · <span class="badge badge-info">є</span>
+                                        <span class="small">{{ ex.uploadedAt|date('d.m.Y H:i') }} · {{ ex.uploaderLabel }}</span>
+                                        · <a class="small" href="{{ path('app_admin_object_extract', {id: obj.id}) }}" target="_blank" rel="noopener">👁 переглянути</a>
+                                    {% else %}
+                                        · <span class="badge badge-light">нема</span>
+                                    {% endif %}
+                                </div>
+                                {% if ex %}
+                                    <details>
+                                        <summary class="small">Завантажити нову версію</summary>
+                                        <div class="mt-2">{% include 'admin/_extract_upload.html.twig' with {account: obj, returnUser: user.id, label: 'Завантажити нову версію'} only %}</div>
+                                    </details>
+                                {% else %}
+                                    {% include 'admin/_extract_upload.html.twig' with {account: obj, returnUser: user.id} only %}
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
                 {# ---------- conditional owners ---------- #}
                 {% if is_granted('ROLE_ADMIN') %}
                 <div class="card res-card">

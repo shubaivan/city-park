@@ -126,19 +126,59 @@ class AdminExtractAccessTest extends WebTestCase
         $controller->show(1, new Request(), $accounts, $extracts);
     }
 
+    /** Older versions are served by id — only the object's own; another object's id is a 404. */
+    public function testAnEarlierVersionIsServedOnlyForItsOwnObject(): void
+    {
+        $dir = sys_get_temp_dir() . '/extract-serve-' . uniqid();
+        mkdir($dir);
+        $path = $dir . '/1-' . str_repeat('a', 32) . '.pdf';
+        file_put_contents($path, self::PDF);
+
+        $account = (new Account())->setAccountNumber('410012')->setApartmentNumber('12')->setHouseNumber('21')->setStreet('Козацька');
+        $current = (new PropertyExtract($account))->setFile('1-' . str_repeat('b', 32) . '.pdf', 'new.pdf', 'application/pdf', 10, 'sha2', null, 'alina');
+        $older = (new PropertyExtract($account))->setFile(basename($path), 'old.pdf', 'application/pdf', strlen(self::PDF), 'sha1', null, 'alina');
+        (new \ReflectionProperty(PropertyExtract::class, 'id'))->setValue($current, 8);
+        (new \ReflectionProperty(PropertyExtract::class, 'id'))->setValue($older, 7);
+
+        $accounts = $this->createMock(AccountRepository::class);
+        $accounts->method('find')->willReturn($account);
+        $extracts = $this->createMock(PropertyExtractService::class);
+        $extracts->method('historyFor')->willReturn([$current, $older]);
+        $extracts->method('path')->willReturnCallback(static fn (PropertyExtract $e): ?string => $e === $older ? $path : null);
+
+        self::bootKernel();
+        $controller = new AdminExtractController();
+        $controller->setContainer(static::getContainer());
+
+        $response = $controller->show(1, new Request(), $accounts, $extracts, 7);
+        $this->assertStringContainsString('old.pdf', (string)$response->headers->get('Content-Disposition'));
+
+        @unlink($path);
+        @rmdir($dir);
+
+        $this->expectException(NotFoundHttpException::class);
+        $controller->show(1, new Request(), $accounts, $extracts, 99);
+    }
+
     /** The complaints role sees that there is an extract on the card — and nothing to open. */
     public function testTheObjectCardHidesTheFileFromTheComplaintsRole(): void
     {
         $admin = $this->renderCard('ROLE_ADMIN');
         $this->assertStringContainsString('/admin/objects/356/extract', $admin);
-        $this->assertStringContainsString('Замінити витяг', $admin);
-        $this->assertStringContainsString('Видалити витяг', $admin);
+        $this->assertStringContainsString('Завантажити нову версію', $admin);
+        $this->assertStringContainsString('name="version"', $admin);
+        $this->assertStringContainsString('✅ поточний', $admin);
+        $this->assertStringContainsString('🗂 попередній', $admin);
+        $this->assertStringContainsString('Перший.pdf', $admin);
+        $this->assertStringContainsString('версій: 2', $admin);
         $this->assertStringContainsString('Витяг кв 12.pdf', $admin);
 
         $complaints = $this->renderCard('ROLE_COMPLAINTS');
         $this->assertStringContainsString('📄 Витяг з реєстру', $complaints);
         $this->assertStringNotContainsString('/admin/objects/356/extract', $complaints);
         $this->assertStringNotContainsString('Витяг кв 12.pdf', $complaints);
+        $this->assertStringNotContainsString('Перший.pdf', $complaints);
+        $this->assertStringNotContainsString('name="version"', $complaints);
     }
 
     public function testAnObjectWithoutAnExtractOffersTheAdministratorTheUpload(): void
@@ -169,6 +209,9 @@ class AdminExtractAccessTest extends WebTestCase
         $uploader = (new TelegramUser())->setFirstName('Ніка');
         (new \ReflectionProperty(TelegramUser::class, 'id'))->setValue($uploader, 9);
         $extract = (new PropertyExtract($account))->setFile('356-' . str_repeat('e', 32) . '.pdf', 'Витяг кв 12.pdf', 'application/pdf', 240_000, str_repeat('f', 64), $uploader, null);
+        (new \ReflectionProperty(PropertyExtract::class, 'id'))->setValue($extract, 2);
+        $first = (new PropertyExtract($account))->setFile('356-' . str_repeat('d', 32) . '.pdf', 'Перший.pdf', 'application/pdf', 1000, str_repeat('c', 64), null, 'alina');
+        (new \ReflectionProperty(PropertyExtract::class, 'id'))->setValue($first, 1);
 
         return static::getContainer()->get(Environment::class)->render('admin/object.html.twig', [
             'account' => $account,
@@ -183,8 +226,8 @@ class AdminExtractAccessTest extends WebTestCase
             'expected' => [],
             'cars' => [],
             'history' => [],
-            'extract' => $withExtract ? $extract : null,
-            'extractFileMissing' => false,
+            'extractHistory' => $withExtract ? [$extract, $first] : [],
+            'extractMissing' => [],
         ]);
     }
 }

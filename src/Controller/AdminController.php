@@ -10,6 +10,7 @@ use App\Entity\RentalListing;
 use App\Entity\ServiceOffer;
 use App\Entity\ScheduledSet;
 use App\Entity\TelegramUser;
+use App\Entity\PropertyExtract;
 use App\Repository\AccountRepository;
 use App\Repository\AdminActionLogRepository;
 use App\Service\ActionLog\ActionLogView;
@@ -1561,7 +1562,7 @@ class AdminController extends AbstractController
         }
 
         $siblings = $ownerGroups->siblings($account);
-        $extract = $extracts->forAccount($account);
+        $extractHistory = $extracts->historyFor($account);
 
         return $this->render('admin/object.html.twig', [
             'account' => $account,
@@ -1581,8 +1582,11 @@ class AdminController extends AbstractController
             'cars' => $carPlates->forAccount($account),
             'history' => $this->statusLogRepository->findRecentForAccount($account, 10),
             'actions' => $actionView->present($actionLog->forAccount($id, 20), $id),
-            'extract' => $extract,
-            'extractFileMissing' => $extract !== null && $extracts->path($extract) === null,
+            'extractHistory' => $extractHistory,
+            'extractMissing' => array_values(array_map(
+                static fn (PropertyExtract $e): ?int => $e->getId(),
+                array_filter($extractHistory, static fn (PropertyExtract $e): bool => $extracts->path($e) === null),
+            )),
         ]);
     }
 
@@ -1887,6 +1891,7 @@ class AdminController extends AbstractController
         CarPlateRepository $carPlates,
         AdminActionLogRepository $actionLog,
         ActionLogView $actionView,
+        PropertyExtractService $extracts,
     ): Response {
         $user = $repository->find($id);
 
@@ -1895,6 +1900,7 @@ class AdminController extends AbstractController
         }
 
         $account = $user->getAccount();
+        $siblings = $account ? $ownerGroups->siblings($account) : [];
 
         return $this->render('admin/resident.html.twig', [
             'user' => $user,
@@ -1902,7 +1908,8 @@ class AdminController extends AbstractController
             'threshold' => $account ? $debtPolicy->getThresholdFor($account) : null,
             'tariff' => (float)$tariffRepository->getOrCreate($em)->getPricePerMeter(),
             'block' => $blockReasonResolver->resolve($account),
-            'siblings' => $account ? $ownerGroups->siblings($account) : [],
+            'siblings' => $siblings,
+            'extracts' => $account ? $extracts->forAccounts([$account, ...$siblings]) : [],
             'registry' => $registry,
             'history' => $account ? $this->statusLogRepository->findRecentForAccount($account, 10) : [],
             'roommates' => $account

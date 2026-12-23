@@ -13,12 +13,13 @@ use Doctrine\ORM\Mapping as ORM;
  * of a phone number the ОСББ has, and an extract is the document that says whose the flat
  * actually is. **Optional** — nothing in the bot depends on it.
  *
- * - **One per object, enforced by the database.** The unique index on `account_id` is what
- *   makes «завантажити можна один раз» true under two family members pressing the button
- *   at the same moment; the service's own check only makes the refusal polite.
- * - **Residents cannot replace or delete it.** Whoever linked to the object uploads first,
- *   and after that only the panel changes it — an extract a neighbour can swap is evidence
- *   of nothing. Mistakes go through the administrator, who can replace or delete it.
+ * - **Residents upload once per object.** The partial unique index on `account_id` for
+ *   bot rows is what makes «завантажити можна один раз» true under two family members
+ *   pressing at the same moment; the service's own check only makes the refusal polite.
+ * - **The panel keeps history.** An administrator may upload as often as needed, and every
+ *   upload is a new row — the newest is the current extract, the older ones stay listed and
+ *   downloadable, so a wrong upload never destroys a real one. Deleting a version is an
+ *   explicit, confirmed, journalled act.
  * - **The file is personal data and never under public/.** It lives in a private directory
  *   (`PropertyExtractStore`), named by a random token, and is served only by an
  *   administrator-only controller.
@@ -27,7 +28,8 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Entity(repositoryClass: PropertyExtractRepository::class)]
 #[ORM\Table(name: 'property_extract')]
-#[ORM\UniqueConstraint(name: 'pe_account_uniq', columns: ['account_id'])]
+#[ORM\Index(name: 'pe_account_idx', columns: ['account_id'])]
+#[ORM\UniqueConstraint(name: 'pe_bot_account_uniq', columns: ['account_id'], options: ['where' => "((source)::text = 'bot'::text)"])]
 class PropertyExtract
 {
     public const SOURCE_BOT = 'bot';
@@ -38,7 +40,7 @@ class PropertyExtract
     #[ORM\Column]
     private ?int $id = null;
 
-    #[ORM\OneToOne(targetEntity: Account::class)]
+    #[ORM\ManyToOne(targetEntity: Account::class)]
     #[ORM\JoinColumn(name: 'account_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private ?Account $account = null;
 
@@ -148,10 +150,7 @@ class PropertyExtract
         return $this->uploadedBy?->getDisplayName() ?? 'мешканець (видалений)';
     }
 
-    /**
-     * Point this row at a (new) file. A replacement is a new upload in every sense — new
-     * file, new uploader, new date — so all of it is set together.
-     */
+    /** The file behind this row — set once, when the row is made. */
     public function setFile(
         string $storedName,
         string $originalName,

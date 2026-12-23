@@ -20,16 +20,18 @@ use Psr\Log\LoggerInterface;
  *   linked to and, unless they are a tenant, the rest of the owner group — the same reading
  *   as the debt notices and the per-object vote (`OwnerGroupService`). A tenant uploads for
  *   the flat they rent and nothing else.
- * - **Once.** An object that already has an extract refuses another from the bot, whoever
- *   uploaded the first one. Replacing and deleting are the panel's (`$replace`).
+ * - **Once, from the bot.** An object that already has an extract refuses another from the
+ *   bot, whoever uploaded the first one.
+ * - **As often as needed, from the panel — and nothing is overwritten.** Every panel upload
+ *   is a new version; the newest is the current extract, the older ones stay as history.
+ *   Only an explicit delete removes a file.
  * - **PDF, JPG or PNG up to 10 MB**, checked on the bytes (`PropertyExtractRules`).
  *
- * Every upload, replacement and deletion is a «Журнал дій» row.
+ * Every upload and deletion is a «Журнал дій» row.
  */
 class PropertyExtractService
 {
     public const SAVED = 'saved';
-    public const REPLACED = 'replaced';
     public const ALREADY = 'already';
     public const FORBIDDEN = 'forbidden';
     public const TOO_BIG = 'too_big';
@@ -75,18 +77,25 @@ class PropertyExtractService
         return false;
     }
 
+    /** The current extract: the newest one. */
     public function forAccount(Account $account): ?PropertyExtract
     {
-        return $this->extracts->forAccount($account);
+        return $this->extracts->currentFor($account);
+    }
+
+    /** @return PropertyExtract[] every version, newest (current) first */
+    public function historyFor(Account $account): array
+    {
+        return $this->extracts->historyFor($account);
     }
 
     /**
      * @param Account[] $accounts
-     * @return array<int, PropertyExtract>
+     * @return array<int, PropertyExtract> the current extract of each, keyed by account id
      */
     public function forAccounts(array $accounts): array
     {
-        return $this->extracts->forAccounts($accounts);
+        return $this->extracts->currentForAccounts($accounts);
     }
 
     /** Absolute path of the file behind this extract, or null when it is missing on disk. */
@@ -105,13 +114,13 @@ class PropertyExtractService
             return self::FORBIDDEN;
         }
 
-        return $this->store($object, $tmpPath, $originalName, $user, null, false);
+        return $this->store($object, $tmpPath, $originalName, $user, null);
     }
 
-    /** The administrator's upload: a first one, or a replacement for a mistake. */
+    /** The administrator's upload: always a new version; the previous ones are kept. */
     public function uploadFromAdmin(Account $object, string $tmpPath, string $originalName, string $adminLogin): string
     {
-        return $this->store($object, $tmpPath, $originalName, null, $adminLogin, true);
+        return $this->store($object, $tmpPath, $originalName, null, $adminLogin);
     }
 
     public function delete(PropertyExtract $extract): void
@@ -119,7 +128,7 @@ class PropertyExtractService
         $account = $extract->getAccount();
         $storedName = $extract->getStoredName();
         $summary = sprintf(
-            '%s: видалено витяг «%s» (завантажив %s, %s)',
+            '%s: видалено версію витягу «%s» (завантажив %s, %s)',
             $account?->getPlaceLabel() ?? '—',
             $extract->getOriginalName(),
             $extract->getUploaderLabel(),
@@ -141,7 +150,7 @@ class PropertyExtractService
         ]);
     }
 
-    private function store(Account $object, string $tmpPath, string $originalName, ?TelegramUser $user, ?string $adminLogin, bool $replace): string
+    private function store(Account $object, string $tmpPath, string $originalName, ?TelegramUser $user, ?string $adminLogin): string
     {
         $size = is_file($tmpPath) ? (int)filesize($tmpPath) : 0;
 
@@ -159,9 +168,9 @@ class PropertyExtractService
             return self::BAD_TYPE;
         }
 
-        $existing = $this->extracts->forAccount($object);
+        $existing = $this->extracts->currentFor($object);
 
-        if ($existing !== null && !$replace) {
+        if ($existing !== null && $adminLogin === null) {
             return self::ALREADY;
         }
 
@@ -176,16 +185,11 @@ class PropertyExtractService
             return self::FAILED;
         }
 
-        $oldStoredName = $existing?->getStoredName();
         $oldSha = $existing?->getSha256();
-        $extract = $existing ?? new PropertyExtract($object);
-        $extract->setFile($storedName, $originalName, $mime, $size, $sha256, $user, $adminLogin);
+        $extract = (new PropertyExtract($object))->setFile($storedName, $originalName, $mime, $size, $sha256, $user, $adminLogin);
 
         try {
-            if ($existing === null) {
-                $this->em->persist($extract);
-            }
-
+            $this->em->persist($extract);
             $this->em->flush();
         } catch (UniqueConstraintViolationException) {
             // Two people of one flat pressing at the same moment: the first one won.
@@ -199,15 +203,11 @@ class PropertyExtractService
             return self::FAILED;
         }
 
-        if ($oldStoredName !== null && $oldStoredName !== $storedName) {
-            $this->store->remove($oldStoredName);
-        }
-
         $this->journal->record([
             'summary' => sprintf(
-                '%s: %s витяг «%s» (%s, %s)',
+                '%s: %s «%s» (%s, %s)',
                 $object->getPlaceLabel(),
-                $existing !== null ? 'замінено' : 'завантажено',
+                $existing !== null ? 'завантажено нову версію витягу' : 'завантажено витяг',
                 $originalName,
                 strtoupper(PropertyExtractRules::ALLOWED[$mime]),
                 PropertyExtractRules::humanSize($size),
@@ -219,7 +219,7 @@ class PropertyExtractService
             'changes' => ['extract_sha256' => [$oldSha, $sha256]],
         ]);
 
-        return $existing !== null ? self::REPLACED : self::SAVED;
+        return self::SAVED;
     }
 
     /** The sender's file name without any path, with the right extension. */

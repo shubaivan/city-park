@@ -68,7 +68,7 @@ class GuardRoleTest extends WebTestCase
             // that matches, so the request reaches the firewall rather than a 404.
             $path = preg_replace_callback('/\{(\w+)\}/', static fn (array $m) => match (true) {
                 (bool)preg_match('/^[a-z]+$/', (string)$route->getRequirement($m[1])) => $route->getRequirement($m[1]),
-                $m[1] === 'id' => '1',
+                $m[1] === 'id', (string)$route->getRequirement($m[1]) === '\\d+' => '1',
                 $m[1] === 'kind' => 'debt',
                 default => 'x',
             }, $path);

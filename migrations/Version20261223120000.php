@@ -7,12 +7,15 @@ namespace DoctrineMigrations;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
-/** «📄 Витяг»: the ownership extract per object — at most one, enforced by the unique index. */
+/**
+ * «📄 Витяг»: ownership extracts per object. Residents upload once (partial unique index on
+ * bot rows); the panel adds versions, the newest being the current one.
+ */
 final class Version20261223120000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'property_extract: one ownership extract per object (file kept privately, outside public/)';
+        return 'property_extract: ownership extracts per object, with history (files kept privately, outside public/)';
     }
 
     public function up(Schema $schema): void
@@ -34,11 +37,12 @@ final class Version20261223120000 extends AbstractMigration
                 PRIMARY KEY(id)
             )
         SQL);
-        $this->addSql('CREATE UNIQUE INDEX pe_account_uniq ON property_extract (account_id)');
+        $this->addSql('CREATE INDEX pe_account_idx ON property_extract (account_id)');
+        $this->addSql("CREATE UNIQUE INDEX pe_bot_account_uniq ON property_extract (account_id) WHERE (source = 'bot')");
         $this->addSql('CREATE INDEX IDX_67977BA6A2B28FE8 ON property_extract (uploaded_by_id)');
         $this->addSql('ALTER TABLE property_extract ADD CONSTRAINT FK_67977BA69B6B5FBA FOREIGN KEY (account_id) REFERENCES account (id) ON DELETE CASCADE NOT DEFERRABLE INITIALLY IMMEDIATE');
         $this->addSql('ALTER TABLE property_extract ADD CONSTRAINT FK_67977BA6A2B28FE8 FOREIGN KEY (uploaded_by_id) REFERENCES telegram_user (id) ON DELETE SET NULL NOT DEFERRABLE INITIALLY IMMEDIATE');
-        $this->addSql("COMMENT ON TABLE property_extract IS 'Витяг з реєстру: one ownership extract per object; file in the private extracts dir'");
+        $this->addSql("COMMENT ON TABLE property_extract IS 'Витяг з реєстру: ownership extracts per object, newest = current; files in the private extracts dir'");
     }
 
     public function down(Schema $schema): void

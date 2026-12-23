@@ -4,8 +4,12 @@ namespace App\Tests\Controller;
 
 use App\Entity\Account;
 use App\Entity\TelegramUser;
+use App\Entity\PropertyExtract;
 use App\Service\PropertyRegistry;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 use Twig\Environment;
@@ -28,6 +32,11 @@ class AdminResidentPageTest extends KernelTestCase
             new UsernamePasswordToken(new InMemoryUser('alina', null, [$role]), 'main', [$role]),
         );
 
+        // csrf_token() on the extract upload forms needs a session to keep the token in.
+        $request = new Request();
+        $request->setSession(new Session(new MockArraySessionStorage()));
+        self::getContainer()->get('request_stack')->push($request);
+
         return self::getContainer()->get(Environment::class)->render('admin/resident.html.twig', array_merge([
             'user' => $user,
             'account' => $account,
@@ -40,6 +49,7 @@ class AdminResidentPageTest extends KernelTestCase
             'roommates' => [],
             'upcomingBookings' => 0,
             'cars' => [],
+            'extracts' => [],
         ], $extra));
     }
 
@@ -296,5 +306,32 @@ class AdminResidentPageTest extends KernelTestCase
         $alone = $this->render($this->user(1, account: $account), $account);
         $this->assertStringContainsString('сама квартира', $alone);
         $this->assertDoesNotMatchRegularExpression('/js-object-form"\s+onsubmit=/', $alone);
+    }
+
+    /**
+     * The extract is uploaded right where the admin links people to objects — for the
+     * resident's object and the objects of the same owner — and always as a new version.
+     */
+    public function testTheAdministratorUploadsTheExtractFromTheResidentCard(): void
+    {
+        $account = $this->account();
+        $parking = (new Account())->setAccountNumber('550012')->setApartmentNumber('12')->setHouseNumber('21')->setStreet('Козацька')->setUnitType(Account::UNIT_PARKING);
+        (new \ReflectionProperty(Account::class, 'id'))->setValue($parking, 901);
+        $extract = (new PropertyExtract($account))->setFile($account->getId() . '-' . str_repeat('a', 32) . '.pdf', 'v.pdf', 'application/pdf', 10, str_repeat('b', 64), null, 'alina');
+
+        $html = $this->render($this->user(1, account: $account), $account, [
+            'siblings' => [$parking],
+            'extracts' => [$account->getId() => $extract],
+        ]);
+
+        $this->assertStringContainsString('📄 Витяг з реєстру', $html);
+        $this->assertStringContainsString('action="/admin/objects/' . $account->getId() . '/extract"', $html);
+        $this->assertStringContainsString('action="/admin/objects/901/extract"', $html);
+        $this->assertStringContainsString('name="return_user" value="1"', $html);
+        $this->assertStringContainsString('Завантажити нову версію', $html);
+        $this->assertStringContainsString('нема', $html);
+
+        $this->assertStringNotContainsString('/extract"', $this->render($this->user(1, account: $account), $account, ['extracts' => []], 'ROLE_COMPLAINTS'));
+        $this->assertStringNotContainsString('return_user', $this->render($this->user(1), null));
     }
 }

@@ -21,8 +21,9 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 
 /**
- * «📄 Витяг»: once per object, only by somebody linked to it, PDF/JPG/PNG up to 10 MB —
- * checked on the bytes, with the file kept outside public/ and every change journalled.
+ * «📄 Витяг»: once per object from the bot, only by somebody linked to it, PDF/JPG/PNG up to
+ * 10 MB — checked on the bytes, with the file kept outside public/ and every change
+ * journalled. The panel adds versions and never overwrites one.
  */
 class PropertyExtractServiceTest extends TestCase
 {
@@ -65,7 +66,7 @@ class PropertyExtractServiceTest extends TestCase
     private function service(): PropertyExtractService
     {
         $repo = $this->createMock(PropertyExtractRepository::class);
-        $repo->method('forAccount')->willReturnCallback(fn () => $this->existing);
+        $repo->method('currentFor')->willReturnCallback(fn () => $this->existing);
 
         $groups = $this->createMock(OwnerGroupService::class);
         $groups->method('siblings')->willReturnCallback(fn () => $this->siblings);
@@ -242,8 +243,8 @@ class PropertyExtractServiceTest extends TestCase
         $this->assertStringEndsWith('.png', $this->storedFiles()[0]);
     }
 
-    /** The administrator may replace a mistaken extract; the old file does not linger. */
-    public function testTheAdministratorReplacesAndTheOldFileIsRemoved(): void
+    /** The administrator may upload again as often as needed; the previous file and row stay as history. */
+    public function testTheAdministratorAddsANewVersionAndThePreviousOneIsKept(): void
     {
         $flat = $this->account(1);
         mkdir($this->dir);
@@ -251,17 +252,33 @@ class PropertyExtractServiceTest extends TestCase
         file_put_contents($this->dir . '/' . $old, self::PDF);
         $this->existing = (new PropertyExtract($flat))->setFile($old, 'wrong.pdf', 'application/pdf', 10, 'oldsha', $this->resident($flat), null);
 
-        $result = $this->service()->uploadFromAdmin($flat, $this->tmp, 'correct.pdf', 'alina');
+        $service = $this->service();
+        $this->assertSame(PropertyExtractService::SAVED, $service->uploadFromAdmin($flat, $this->tmp, 'correct.pdf', 'alina'));
+        $this->assertSame(PropertyExtractService::SAVED, $service->uploadFromAdmin($flat, $this->tmp, 'again.pdf', 'alina'));
 
-        $this->assertSame(PropertyExtractService::REPLACED, $result);
-        $this->assertFileDoesNotExist($this->dir . '/' . $old);
-        $this->assertCount(1, $this->storedFiles());
-        $this->assertSame('correct.pdf', $this->existing->getOriginalName());
-        $this->assertSame(PropertyExtract::SOURCE_ADMIN, $this->existing->getSource());
-        $this->assertSame('alina', $this->existing->getUploadedByAdmin());
-        $this->assertNull($this->existing->getUploadedBy());
-        $this->assertStringContainsString('замінено витяг', $this->journal->recorded()[0]['summary']);
+        $this->assertFileExists($this->dir . '/' . $old);
+        $this->assertCount(3, $this->storedFiles());
+        $this->assertCount(2, $this->persisted);
+        $this->assertNotSame($this->existing, $this->persisted[0]);
+        $this->assertSame('wrong.pdf', $this->existing->getOriginalName(), 'the earlier row is untouched');
+        $this->assertSame('correct.pdf', $this->persisted[0]->getOriginalName());
+        $this->assertSame(PropertyExtract::SOURCE_ADMIN, $this->persisted[0]->getSource());
+        $this->assertSame('alina', $this->persisted[0]->getUploadedByAdmin());
+        $this->assertNull($this->persisted[0]->getUploadedBy());
+        $this->assertStringContainsString('нову версію', $this->journal->recorded()[0]['summary']);
         $this->assertSame(['oldsha', hash('sha256', self::PDF)], $this->journal->recorded()[0]['changes']['extract_sha256']);
+    }
+
+    /** The admin's version does not reopen the bot: an object with any extract refuses residents. */
+    public function testAResidentCannotUploadOnceTheAdministratorHas(): void
+    {
+        $flat = $this->account(1);
+        $this->existing = (new PropertyExtract($flat))->setFile('1-' . str_repeat('d', 32) . '.pdf', 'v.pdf', 'application/pdf', 10, 'sha', null, 'alina');
+
+        $result = $this->service()->uploadFromBot($flat, $this->resident($flat), $flat, $this->tmp, 'mine.pdf');
+
+        $this->assertSame(PropertyExtractService::ALREADY, $result);
+        $this->assertSame([], $this->persisted);
     }
 
     public function testDeletingRemovesTheFileAndIsJournalled(): void
@@ -275,7 +292,7 @@ class PropertyExtractServiceTest extends TestCase
         $this->service()->delete($extract);
 
         $this->assertFileDoesNotExist($this->dir . '/' . $name);
-        $this->assertStringContainsString('видалено витяг', $this->journal->recorded()[0]['summary']);
+        $this->assertStringContainsString('видалено версію витягу', $this->journal->recorded()[0]['summary']);
     }
 
     /** A stored name from the database never becomes a path outside the store. */

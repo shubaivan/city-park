@@ -1,0 +1,12 @@
+{#
+    Admin upload of an object's extract — on the object card and on the resident card, where
+    people are linked to objects. Always adds a new version; earlier ones are kept.
+    Params: account, returnUser (optional resident id to come back to), label (button text).
+#}
+<form method="post" action="{{ path('app_admin_object_extract_upload', {id: account.id}) }}" enctype="multipart/form-data" class="extract-upload">
+    <input type="hidden" name="_token" value="{{ csrf_token('extract-' ~ account.id) }}">
+    {% if returnUser|default(null) %}<input type="hidden" name="return_user" value="{{ returnUser }}">{% endif %}
+    <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" class="form-control-file form-control-sm mb-1" required>
+    <button class="btn btn-sm btn-success">{{ label|default('Завантажити витяг') }}</button>
+    <div class="small text-muted mt-1">PDF, JPG або PNG, до 10 МБ — наприклад, витяг, який надіслали у Viber. Попередні версії не видаляються.</div>
+</form>
