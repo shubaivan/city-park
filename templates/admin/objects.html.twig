@@ -157,6 +157,12 @@
                 {% endif %}
                 <a class="btn btn-sm btn-outline-secondary{{ chip == 'grouped' ? ' active' : '' }}"
                    href="{{ path('app_admin_objects', base|merge({chip: 'grouped', page: 1})) }}">🔗 У групі</a>
+                {# «📄 Витяг»: which objects have an extract, and — for importing the ones that
+                   arrived by Viber — which do not. #}
+                <a class="btn btn-sm btn-outline-secondary{{ chip == 'extract' ? ' active' : '' }}"
+                   href="{{ path('app_admin_objects', base|merge({chip: 'extract', page: 1})) }}">📄 З витягом ({{ stats.extracts|default(0) }})</a>
+                <a class="btn btn-sm btn-outline-secondary{{ chip == 'no_extract' ? ' active' : '' }}"
+                   href="{{ path('app_admin_objects', base|merge({chip: 'no_extract', page: 1})) }}">Без витягу</a>
             </div>
             {#
                 Buildings are a second, independent dimension: «паркінг у 19-му» is a real
@@ -207,6 +213,11 @@
                                 </div>
                             </div>
                             <div class="text-right">
+                                {% if row.extract_at|default(null) %}
+                                    <span class="badge badge-info" title="Витяг завантажено {{ row.extract_at|date('d.m.Y') }}">📄 витяг є</span>
+                                {% else %}
+                                    <span class="badge badge-light" title="Витяг не завантажено">📄 витягу нема</span>
+                                {% endif %}
                                 {% if row.block %}
                                     <span class="badge badge-danger">🚫 Заблоковано</span>
                                 {% elseif a.isActive %}

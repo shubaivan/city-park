@@ -56,6 +56,7 @@ class BotBroadcastCommand extends Command
             ->addArgument('file', InputArgument::REQUIRED, 'HTML text of the message')
             ->addOption('button', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Inline button as «label|callback_data» or «label|https://…», one row each, repeatable')
             ->addOption('only', null, InputOption::VALUE_REQUIRED, 'Send to this telegram id only (a test)')
+            ->addOption('linked', null, InputOption::VALUE_NONE, 'Only residents linked to an object (news that concerns nobody else)')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Count who would get it and stop');
     }
 
@@ -108,6 +109,12 @@ class BotBroadcastCommand extends Command
             }
 
             if ($only !== null && (string)$user->getTelegramId() !== (string)$only) {
+                continue;
+            }
+
+            // «📄 Витяг» and the like: a section only a linked resident can use is news to
+            // nobody else — an unlinked reader would tap it and be told to press /phone.
+            if ($input->getOption('linked') && $user->getAccount() === null) {
                 continue;
             }
 

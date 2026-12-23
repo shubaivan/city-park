@@ -356,7 +356,7 @@ class PhotoUploadFlow
      * Never throws and answers "yes" when unsure: treating a photo as pavilion evidence
      * by mistake is recoverable, ignoring real evidence is not.
      */
-    private function hasPavilionContext(): bool
+    public function hasPavilionContext(): bool
     {
         try {
             $account = $this->telegramUserService->getCurrentUser()?->getAccount();

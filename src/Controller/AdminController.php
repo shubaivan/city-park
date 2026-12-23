@@ -53,6 +53,7 @@ use App\Service\ImportArchive;
 use App\Service\OwnerGroupService;
 use App\Service\PhoneKey;
 use App\Service\PropertyRegistry;
+use App\Service\PropertyExtractService;
 use App\Service\AccountAccessService;
 use App\Service\ComplaintService;
 use App\Service\DebtPolicy;
@@ -1551,6 +1552,7 @@ class AdminController extends AbstractController
         CarPlateRepository $carPlates,
         AdminActionLogRepository $actionLog,
         ActionLogView $actionView,
+        PropertyExtractService $extracts,
     ): Response {
         $account = $accountRepository->find($id);
 
@@ -1559,6 +1561,7 @@ class AdminController extends AbstractController
         }
 
         $siblings = $ownerGroups->siblings($account);
+        $extract = $extracts->forAccount($account);
 
         return $this->render('admin/object.html.twig', [
             'account' => $account,
@@ -1578,6 +1581,8 @@ class AdminController extends AbstractController
             'cars' => $carPlates->forAccount($account),
             'history' => $this->statusLogRepository->findRecentForAccount($account, 10),
             'actions' => $actionView->present($actionLog->forAccount($id, 20), $id),
+            'extract' => $extract,
+            'extractFileMissing' => $extract !== null && $extracts->path($extract) === null,
         ]);
     }
 

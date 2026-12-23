@@ -30,6 +30,13 @@ class AdminObjectPageTest extends KernelTestCase
             new UsernamePasswordToken(new InMemoryUser('alina', null, [$role]), 'main', [$role]),
         );
 
+        // csrf_token() on the extract forms needs a session to keep the token in.
+        $request = new \Symfony\Component\HttpFoundation\Request();
+        $request->setSession(new \Symfony\Component\HttpFoundation\Session\Session(
+            new \Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage(),
+        ));
+        self::getContainer()->get('request_stack')->push($request);
+
         return self::getContainer()->get(Environment::class)->render('admin/object.html.twig', array_merge([
             'account' => $this->account(),
             'registry' => self::getContainer()->get(PropertyRegistry::class),

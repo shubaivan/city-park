@@ -5,6 +5,7 @@ namespace App\Service;
 use App\Entity\Account;
 use App\Entity\TelegramUser;
 use App\Repository\AccountRepository;
+use App\Repository\PropertyExtractRepository;
 
 /**
  * The register of *objects*, as opposed to `/admin/users` which is the register of people.
@@ -37,6 +38,7 @@ class PropertyRegistry
         private DebtPolicy $debtPolicy,
         private BlockReasonResolver $blockReasons,
         private OwnerGroupService $ownerGroups,
+        private ?PropertyExtractRepository $extracts = null,
     ) {}
 
     /**
@@ -60,6 +62,9 @@ class PropertyRegistry
                 $byGroup[$groupId][] = $account;
             }
         }
+
+        // «📄 Витяг» per card: one query for the register, not one per object.
+        $extractDates = $this->extracts?->uploadDatesByAccount() ?? [];
 
         $rows = [];
 
@@ -86,6 +91,7 @@ class PropertyRegistry
                 'threshold' => $threshold,
                 'over_threshold' => $debt > $threshold,
                 'block' => $this->blockReasons->resolve($account),
+                'extract_at' => $extractDates[(int)$account->getId()] ?? null,
                 'siblings' => $siblings,
                 // People on the *other* objects of the same owner. An object can be part of
                 // a household and still have nobody registered on it — a комірчина usually
@@ -160,6 +166,8 @@ class PropertyRegistry
             'debt' => (float)($row['debt'] ?? 0) > 0,
             'blocked' => !empty($row['block']),
             'unowned' => $owners === 0,
+            'extract' => ($row['extract_at'] ?? null) !== null,
+            'no_extract' => ($row['extract_at'] ?? null) === null,
             'multi' => $owners >= 2,
             'many' => $owners >= 3,
             'grouped' => count($row['siblings'] ?? []) > 0,
@@ -240,6 +248,7 @@ class PropertyRegistry
             // where a role is most likely to be wrong or missing.
             'multi_owner' => 0,
             'many_owner' => 0,
+            'extracts' => 0,
         ];
 
         foreach ($rows as $row) {
@@ -253,6 +262,10 @@ class PropertyRegistry
 
             if ($owners === 0) {
                 $stats['unowned']++;
+            }
+
+            if (($row['extract_at'] ?? null) !== null) {
+                $stats['extracts']++;
             }
 
             if ($owners >= 2) {

@@ -47,6 +47,7 @@ class BotMenuUpdateCommand extends Command
         ['qr', '🪪 Мій QR-код'],
         ['pass', '👷 Пропуск для робітників'],
         ['car', '🚗 Мої авто'],
+        ['extract', '📄 Витяг з реєстру'],
         ['info', 'ℹ️ Інструкція та FAQ'],
         ['route', '🗺 Як доїхати?'],
         ['vote', '🗳️ Голосування'],

@@ -207,6 +207,12 @@ $bot->onCallbackQueryData(\App\Telegram\CarPlate\Command\CarPlateAdd::START_CALL
 $bot->onCallbackQueryData(\App\Telegram\CarPlate\Command\CarPlateCheck::START_CALLBACK, \App\Telegram\CarPlate\Command\CarPlateCheck::class);
 $bot->onCommand('car', \App\Telegram\CarPlate\Command\CarPlateCommand::class);
 
+// «📄 Витяг» — the ownership extract, one per object; upload once, the panel changes it.
+// ExtractWiringTest walks the `extract:` literals against these.
+$bot->onCallbackQueryData(\App\Telegram\Extract\Command\ExtractCommand::MENU_CALLBACK, \App\Telegram\Extract\Command\ExtractCommand::class);
+$bot->onCallbackQueryData('^extract:up:\d+$', \App\Telegram\Extract\Command\ExtractUpload::class);
+$bot->onCommand('extract', \App\Telegram\Extract\Command\ExtractCommand::class);
+
 // The debtors' board: the menu block is rendered by StartCommand, this is the full list.
 $bot->onCallbackQueryData(\App\Telegram\Debt\Command\DebtBoardCommand::MENU_CALLBACK, \App\Telegram\Debt\Command\DebtBoardCommand::class);
 // The report is 149 flats long and paged; the dead counter button answers with nothing.

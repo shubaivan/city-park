@@ -6,6 +6,9 @@
 parameters:
     telegram_bot_token: '%env(TELEGRAM_TOKEN)%'
     app.debt_block_threshold: '%env(int:DEBT_BLOCK_THRESHOLD)%'
+    # «📄 Витяг» files are personal data: kept outside public/, never given a URL.
+    # EXTRACTS_DIR may point elsewhere; by default they stay under var/.
+    env(EXTRACTS_DIR): '%kernel.project_dir%/var/uploads/extracts'
 
 services:
     # default configuration for services in *this* file
@@ -15,6 +18,7 @@ services:
         bind:
             $projectDir: '%kernel.project_dir%'
             $publicDir: '%kernel.project_dir%/public'
+            $extractsDir: '%env(string:EXTRACTS_DIR)%'
             $pavilion1PhotoFileId: '%env(string:PAVILION1_PHOTO_FILE_ID)%'
             $pavilion2PhotoFileId: '%env(string:PAVILION2_PHOTO_FILE_ID)%'
             $residentChatId: '%env(string:RESIDENT_CHAT_ID)%'

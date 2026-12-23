@@ -169,6 +169,7 @@ class BookingConversationPhotoGuardTest extends KernelTestCase
             'Complaint/Command/ComplaintHold.php',
             'Complaint/Command/ComplaintReply.php',
             'Rental/Command/RentalPublish.php',
+            'Extract/Command/ExtractUpload.php',
         ];
 
         return array_combine($files, array_map(static fn (string $f): array => [$root . '/' . $f], $files));

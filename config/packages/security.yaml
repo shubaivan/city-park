@@ -82,6 +82,9 @@ security:
         # flat reported what, but linking a resident, moving them or editing an object is
         # the accountant's work. GET only — plus the table's own POST, or the list he opens
         # comes up empty and looks broken rather than restricted.
+        # «📄 Витяг» — somebody's ownership document. Not his: it has nothing to do with
+        # repairs, and the GET rule below would otherwise hand it to him with the object card.
+        - { path: '^/admin/objects/\d+/extract', roles: ROLE_ADMIN }
         - { path: ^/admin/(users|objects), methods: [GET], roles: [ROLE_ADMIN, ROLE_COMPLAINTS] }
         - { path: ^/admin/users/data-table$, methods: [POST], roles: [ROLE_ADMIN, ROLE_COMPLAINTS] }
         # The area registry is not uploaded through the web by anybody (27.11.2026): that
