@@ -59,7 +59,7 @@ class StartCommand extends Command
                 . 'Оберіть:';
             $markup = self::cleaningMenuMarkup();
         } else {
-            $text = self::header($bot, $account) . self::phoneHint($bot, $account) . self::chairBlock($account) . self::debtBlock($bot, $account) . self::countersLine($bot, $account) . self::menuPointer($bot, $account);
+            $text = self::whoLine($bot, $account) . self::header($bot, $account) . self::phoneHint($bot, $account) . self::chairBlock($account) . self::debtBlock($bot, $account) . self::countersLine($bot, $account) . self::menuPointer($bot, $account);
             $markup = self::mainMenuMarkup($bot, $account);
         }
 
@@ -100,6 +100,43 @@ class StartCommand extends Command
             self::household($bot, $account),
             self::phoneState($bot, $account) === ApprovePhoneCommand::STATE_CONFIRMED && self::hasPhone($bot),
         );
+    }
+
+    /**
+     * «Добрий день! Ви — <b>власник</b>» — the first line of «Головна» (Иван, 24.12.2026).
+     *
+     * What the reader may do now depends on the role the accountant set (only the owner
+     * uploads an extract, only the owner removes people), so the screen says which one they
+     * have, with the same labels as the panel. Staff with no flat get nothing: the
+     * question does not apply to them.
+     */
+    private static function whoLine(Nutgram $bot, ?Account $account): string
+    {
+        if (self::phoneState($bot, $account) === null) {
+            return '';
+        }
+
+        try {
+            $users = $bot->getContainer()->get(TelegramUserService::class);
+            $user = $users instanceof TelegramUserService ? $users->getCurrentUser() : null;
+        } catch (\Throwable) {
+            $user = null;
+        }
+
+        return self::renderWho($account instanceof Account, $user?->getRole());
+    }
+
+    public static function renderWho(bool $linked, ?string $role): string
+    {
+        if (!$linked) {
+            return "👋 Добрий день! Ви — <b>не підтверджений мешканець</b>.\n\n";
+        }
+
+        $label = TelegramUser::ROLES[(string)$role] ?? null;
+
+        return $label === null
+            ? '👋 Добрий день! Ви — <b>мешканець</b> <i>(статус уточнює бухгалтер ' . OsbbContacts::ACCOUNTANT_NAME . ")</i>.\n\n"
+            : '👋 Добрий день! Ви — <b>' . self::esc(mb_strtolower($label)) . "</b>.\n\n";
     }
 
     /**
