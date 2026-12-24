@@ -199,6 +199,19 @@ class PropertyExtractServiceTest extends TestCase
         $this->assertSame(PropertyExtractService::FORBIDDEN, $service->uploadFromBot($flat, $tenant, $parking, $this->tmp, 'v.pdf'));
     }
 
+    /** Only «Власник»: family and a resident whose role nobody set yet see the status, nothing more. */
+    public function testOnlyTheOwnerUploads(): void
+    {
+        $flat = $this->account(1);
+        $service = $this->service();
+
+        foreach ([TelegramUser::ROLE_FAMILY, null] as $role) {
+            $person = $this->resident($flat, $role);
+            $this->assertFalse($service->mayUpload($flat, $person, $flat));
+            $this->assertSame([$flat], $service->objectsFor($flat, $person));
+        }
+    }
+
     public function testAnUnlinkedReaderHasNoObjects(): void
     {
         $this->assertSame([], $this->service()->objectsFor(null, new TelegramUser()));

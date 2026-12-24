@@ -48,6 +48,7 @@ class BotMenuUpdateCommand extends Command
         ['pass', '👷 Пропуск для робітників'],
         ['car', '🚗 Мої авто'],
         ['extract', '📄 Витяг з реєстру'],
+        ['people', "👥 Мешканці об'єкта"],
         ['info', 'ℹ️ Інструкція та FAQ'],
         ['route', '🗺 Як доїхати?'],
         ['vote', '🗳️ Голосування'],

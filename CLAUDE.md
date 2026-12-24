@@ -1582,12 +1582,19 @@ only `area` and only where it differs, archives the file as actor `console`. Pin
 
 **«📄 Витяг» (24.12.2026).** An ownership extract per object, PDF/JPG/PNG up to 12 MB
 (`PropertyExtractRules`), stored outside public/ in `var/uploads/extracts`. A resident uploads
-it once from the bot, for their object and (owners/family) the rest of the owner group; a
-**tenant never uploads** — the extract proves ownership — and sees «Витяг завантажує власник».
+it once from the bot — **only role «Власник»**, for their object and the rest of the owner
+group; family, tenants and residents with no role see the status and «Витяг завантажує власник».
 The panel (object and resident card) adds versions and keeps the history. Extracts that
 arrived by Viber/WhatsApp go in with
 `bin/console extract:import-admin <особовий> <file> [--admin=main_admin] [--dry-run]` — a panel
 upload credited to that login in the journal; the same file twice is skipped.
+
+**«👥 Мешканці об'єкта» (/people, 24.12.2026).** Everyone linked to the reader's object; an
+owner (role «Власник») may take a non-owner off his object or its owner group, after a confirm.
+Removing only — adding stays the accountant's in the panel, so the bot still links nobody.
+Bot and panel unlink share `ResidentUnlink`: drops the link, strips that phone from «Родичі»
+of the account (otherwise `resolveAccount()` links them straight back), journals it, and kicks
+them from the residents' chat at once if they are in it.
 
 **The uploaded spreadsheets are kept.** `ImportArchive` copies every file that arrives at
 `/admin/debt/upload` and `/admin/area/upload` into `var/import-archive/{debt,area}/`, named

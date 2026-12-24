@@ -47,7 +47,7 @@ class ExtractUploadFlowTest extends TestCase
 
     private bool $linked = true;
 
-    private ?string $role = null;
+    private ?string $role = TelegramUser::ROLE_OWNER;
 
     private function bot(?array $message = null, ?string $callback = null): Nutgram
     {
@@ -279,7 +279,7 @@ class ExtractUploadFlowTest extends TestCase
     }
 
     /** An extract proves ownership: the tenant sees the status, no upload button, and who uploads it. */
-    public function testATenantSeesTheStatusButNoUploadButton(): void
+    public function testANonOwnerSeesTheStatusButNoUploadButton(): void
     {
         $this->role = TelegramUser::ROLE_TENANT;
         $conversation = $this->conversation();

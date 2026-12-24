@@ -52,6 +52,7 @@ use App\Service\DebtAnnouncer;
 use App\Service\DebtFileGuard;
 use App\Service\ImportArchive;
 use App\Service\OwnerGroupService;
+use App\Service\ResidentUnlink;
 use App\Service\PhoneKey;
 use App\Service\PropertyRegistry;
 use App\Service\PropertyExtractService;
@@ -2247,7 +2248,8 @@ class AdminController extends AbstractController
     public function residentUnlink(
         int $id,
         TelegramUserRepository $repository,
-        EntityManagerInterface $em,
+        ResidentUnlink $unlink,
+        Nutgram $bot,
         LoggerInterface $adminLogger,
     ): Response {
         $user = $this->residentOr404($id, $repository);
@@ -2259,8 +2261,7 @@ class AdminController extends AbstractController
             return $this->redirectToRoute('app_admin_resident', ['id' => $id]);
         }
 
-        $user->setAccount(null);
-        $em->flush();
+        $kicked = $unlink->unlink($bot, $user, 'відвʼязав адміністратор');
 
         $adminLogger->info('Admin account unlink', [
             'user_id' => $user->getId(),
@@ -2273,10 +2274,10 @@ class AdminController extends AbstractController
         $this->addFlash('notice', sprintf(
             'Відв’язано від рахунку %s (%s). Рахунок, його борг і решта мешканців не змінились. '
                 . 'Ця людина більше не може бронювати альтанку, не бачить боргів і заявок, '
-                . 'і при новому запиті її не пустить у чат мешканців — але з чату, якщо вона '
-                . 'там уже є, її треба прибрати окремо.',
+                . 'її номер прибрано з «Родичів» цього рахунку, а в чат мешканців її не пустить%s.',
             $from->getAccountNumber(),
             $from->getPlaceLabel(),
+            $kicked ? ' (з чату її щойно видалено)' : '',
         ));
 
         return $this->redirectToRoute('app_admin_resident', ['id' => $id]);

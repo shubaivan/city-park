@@ -16,11 +16,11 @@ use Psr\Log\LoggerInterface;
  *
  * The rules, in the order they are checked:
  *
- * - **Only somebody linked to the object.** A resident's objects are the one they are
- *   linked to and, unless they are a tenant, the rest of the owner group — the same reading
- *   as the debt notices and the per-object vote (`OwnerGroupService`).
- * - **Never a tenant.** An extract proves ownership, so the tenant sees the status of the
- *   flat they rent but the upload is the owner's (Иван, 24.12.2026).
+ * - **Only the owner.** An extract proves ownership, so only a resident whose role is
+ *   «Власник» uploads one — for the object they are linked to and the rest of its owner
+ *   group (`OwnerGroupService`). Family, tenants and anybody without a role see the status
+ *   of their object and «Витяг завантажує власник» (Иван, 24.12.2026). The role is set by
+ *   the accountant in the panel.
  * - **Once, from the bot.** An object that already has an extract refuses another from the
  *   bot, whoever uploaded the first one.
  * - **As often as needed, from the panel — and nothing is overwritten.** Every panel upload
@@ -60,7 +60,7 @@ class PropertyExtractService
             return [];
         }
 
-        if (!$user->owesForTheFlat()) {
+        if (!self::uploadsExtracts($user)) {
             return [$account];
         }
 
@@ -84,7 +84,7 @@ class PropertyExtractService
 
     public static function uploadsExtracts(?TelegramUser $user): bool
     {
-        return $user instanceof TelegramUser && $user->owesForTheFlat();
+        return $user instanceof TelegramUser && $user->getRole() === TelegramUser::ROLE_OWNER;
     }
 
     /** The current extract: the newest one. */

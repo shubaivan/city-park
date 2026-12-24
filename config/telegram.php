@@ -213,6 +213,11 @@ $bot->onCallbackQueryData(\App\Telegram\Extract\Command\ExtractCommand::MENU_CAL
 $bot->onCallbackQueryData('^extract:up:\d+$', \App\Telegram\Extract\Command\ExtractUpload::class);
 $bot->onCommand('extract', \App\Telegram\Extract\Command\ExtractCommand::class);
 
+// «👥 Мешканці об'єкта» — the owner takes people off his object; adding stays the panel's.
+$bot->onCallbackQueryData(\App\Telegram\Household\Command\HouseholdCommand::MENU_CALLBACK, \App\Telegram\Household\Command\HouseholdCommand::class);
+$bot->onCallbackQueryData('^people:(rm|ok):\d+$', \App\Telegram\Household\Command\HouseholdCommand::class);
+$bot->onCommand('people', \App\Telegram\Household\Command\HouseholdCommand::class);
+
 // The debtors' board: the menu block is rendered by StartCommand, this is the full list.
 $bot->onCallbackQueryData(\App\Telegram\Debt\Command\DebtBoardCommand::MENU_CALLBACK, \App\Telegram\Debt\Command\DebtBoardCommand::class);
 // The report is 149 flats long and paged; the dead counter button answers with nothing.
