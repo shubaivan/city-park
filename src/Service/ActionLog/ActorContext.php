@@ -22,6 +22,7 @@ class ActorContext implements ResetInterface
     private ?string $botTelegramId = null;
     private bool $isBot = false;
     private ?string $command = null;
+    private ?string $onBehalfOf = null;
     private ?string $requestId = null;
 
     public function __construct(
@@ -40,6 +41,12 @@ class ActorContext implements ResetInterface
         $this->command = $name;
     }
 
+    /** A console command doing what a panel login asked for: the journal names that login. */
+    public function actAs(string $login): void
+    {
+        $this->onBehalfOf = $login !== '' ? $login : null;
+    }
+
     public function isSignedIn(): bool
     {
         return $this->user() !== null;
@@ -51,6 +58,10 @@ class ActorContext implements ResetInterface
 
         if ($user !== null) {
             return mb_substr($user->getUserIdentifier(), 0, 80);
+        }
+
+        if ($this->onBehalfOf !== null) {
+            return mb_substr($this->onBehalfOf, 0, 80);
         }
 
         if ($this->isBot) {
