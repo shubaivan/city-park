@@ -7,6 +7,7 @@ use App\Service\TelegramUserService;
 use App\Telegram\CarPlate\Command\CarPlateCommand;
 use App\Telegram\Complaint\Command\ComplaintMenuCommand;
 use App\Telegram\Debt\Command\DebtBoardCommand;
+use App\Telegram\Extract\Command\ExtractCommand;
 use App\Telegram\Voting\Command\VotingMenuCommand;
 use App\Telegram\Guard\Command\GuardQrCommand;
 use App\Telegram\Guard\Command\GuardScanCommand;
@@ -59,6 +60,8 @@ class StartPayloadCommand
      */
     public const OPEN_QR = 'qr';
     public const OPEN_PASSES = 'pass';
+    /** `t.me/<bot>?start=extract` — «📄 Витяг» straight from a chat post or a message (24.12.2026). */
+    public const OPEN_EXTRACT = 'extract';
 
     public function __construct(
         private GuardScanCommand $guardScan,
@@ -74,6 +77,7 @@ class StartPayloadCommand
         private TelegramUserService $telegramUserService,
         private GuardQrCommand $ownQr,
         private GuestPassCommand $passMenu,
+        private ?ExtractCommand $extract = null,
     ) {}
 
     public function __invoke(Nutgram $bot, string $payload = ''): void
@@ -89,6 +93,12 @@ class StartPayloadCommand
 
         if ($payload === self::OPEN_PASSES) {
             ($this->passMenu)($bot);
+
+            return;
+        }
+
+        if ($payload === self::OPEN_EXTRACT && $this->extract !== null) {
+            ($this->extract)($bot);
 
             return;
         }

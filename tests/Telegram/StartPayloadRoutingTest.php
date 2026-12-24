@@ -12,6 +12,7 @@ use App\Telegram\Voting\Command\VotingMenuCommand;
 use App\Telegram\Guard\Command\GuardQrCommand;
 use App\Telegram\Guard\Command\GuardScanCommand;
 use App\Telegram\GuestPass\Command\GuestPassCommand;
+use App\Telegram\Extract\Command\ExtractCommand;
 use App\Telegram\GuestPass\Command\GuestPassScanCommand;
 use App\Telegram\Rental\Command\RentalMenuCommand;
 use App\Telegram\ServiceOffer\Command\ServiceMenuCommand;
@@ -48,6 +49,7 @@ class StartPayloadRoutingTest extends KernelTestCase
         ?GuardQrCommand $ownQr = null,
         ?GuestPassCommand $passMenu = null,
         ?DeepLink $links = null,
+        ?ExtractCommand $extract = null,
     ): StartPayloadCommand {
         return new StartPayloadCommand(
             $guard ?? $this->createMock(GuardScanCommand::class),
@@ -63,6 +65,7 @@ class StartPayloadRoutingTest extends KernelTestCase
             $this->createMock(TelegramUserService::class),
             $ownQr ?? $this->createMock(GuardQrCommand::class),
             $passMenu ?? $this->createMock(GuestPassCommand::class),
+            $extract ?? $this->createMock(ExtractCommand::class),
         );
     }
 
@@ -287,6 +290,23 @@ class StartPayloadRoutingTest extends KernelTestCase
         $guard->expects($this->never())->method('__invoke');
 
         $this->command(guard: $guard, ownQr: $ownQr)($this->bot(), StartPayloadCommand::OPEN_QR);
+    }
+
+    /** `?start=extract` opens «📄 Витяг» — status per object and the upload button. */
+    public function testExtractOpensTheExtractScreen(): void
+    {
+        $extract = $this->createMock(ExtractCommand::class);
+        $extract->expects($this->once())->method('__invoke');
+
+        $this->command(extract: $extract)($this->bot(), StartPayloadCommand::OPEN_EXTRACT);
+    }
+
+    /** The container hands the router its «📄 Витяг» screen — a null here would quietly show the menu instead. */
+    public function testTheContainerWiresTheExtractScreen(): void
+    {
+        $router = static::getContainer()->get(StartPayloadCommand::class);
+
+        $this->assertInstanceOf(ExtractCommand::class, (new \ReflectionProperty(StartPayloadCommand::class, 'extract'))->getValue($router));
     }
 
     /** `?start=pass` opens the reader's own list of passes. */
