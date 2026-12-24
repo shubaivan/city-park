@@ -7,7 +7,6 @@ use App\Repository\PowerQueueRepository;
 use App\Repository\PowerSchedulePostRepository;
 use App\Service\PowerQueueResolver;
 use App\Service\PowerScheduleAnnouncer;
-use App\Service\PowerScheduleImage;
 use App\Service\PowerTargets;
 use App\Service\ResidentChatService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -43,12 +42,13 @@ class PowerTargetDeliveryTest extends TestCase
         [$residents, $group] = $this->photos;
         $this->assertSame((int)self::RESIDENTS_CHAT, $residents['chat_id']);
         $this->assertSame(self::TOPIC, $residents['message_thread_id']);
-        $this->assertStringContainsString('буд. 17, 19', $residents['caption']);
+        $this->assertStringContainsString('вимк 23:00–24:00 (1 год) · черга 3.1', $residents['text']);
+        $this->assertStringNotContainsString("\n", $residents['text']);
 
         $this->assertSame((int)self::GROUP_CHAT, $group['chat_id']);
         $this->assertNull($group['message_thread_id']);
-        $this->assertStringContainsString('пров. Західний', $group['caption']);
-        $this->assertStringNotContainsString('буд.', $group['caption']);
+        $this->assertStringContainsString('пров. Західний', $group['text']);
+        $this->assertStringNotContainsString('буд.', $group['text']);
     }
 
     public function testWithoutTheGroupConfiguredOnlyTheResidentsAreTouched(): void
@@ -68,6 +68,17 @@ class PowerTargetDeliveryTest extends TestCase
     }
 
     /** The group gets the daily post and its updates, but no «через 15 хвилин». */
+    /** Off since 24.12.2026 unless POWER_REMINDERS turns them back on; the «🚨» notice stays. */
+    public function testRemindersAreOffByDefaultButEmergenciesStay(): void
+    {
+        $chat = $this->createMock(ResidentChatService::class);
+        $residents = (new PowerTargets($chat, self::GROUP_CHAT))->residents();
+
+        $this->assertFalse($residents->reminders);
+        $this->assertTrue($residents->emergencies);
+        $this->assertTrue((new PowerTargets($chat, self::GROUP_CHAT, true))->residents()->reminders);
+    }
+
     public function testRemindersGoToTheResidentsOnly(): void
     {
         $tz = new \DateTimeZone('Europe/Kyiv');
@@ -78,7 +89,7 @@ class PowerTargetDeliveryTest extends TestCase
         $chat->method('isConfigured')->willReturn(true);
         $chat->method('chatId')->willReturn(self::RESIDENTS_CHAT);
         $chat->method('topic')->willReturn(self::TOPIC);
-        $targets = new PowerTargets($chat, self::GROUP_CHAT);
+        $targets = new PowerTargets($chat, self::GROUP_CHAT, true);
 
         $bot = $this->createMock(Nutgram::class);
         $bot->expects($this->once())->method('sendMessage');
@@ -94,7 +105,6 @@ class PowerTargetDeliveryTest extends TestCase
             $this->createMock(PowerQueueRepository::class),
             $posts,
             $this->createMock(PowerQueueResolver::class),
-            new PowerScheduleImage(dirname(__DIR__, 2)),
             $this->createMock(EntityManagerInterface::class),
             new NullLogger(),
             sys_get_temp_dir(),
@@ -114,8 +124,8 @@ class PowerTargetDeliveryTest extends TestCase
         $chat->method('topic')->willReturn(self::TOPIC);
 
         $bot = $this->createMock(Nutgram::class);
-        $names = array_map(static fn (\ReflectionParameter $p) => $p->getName(), (new \ReflectionMethod(Nutgram::class, 'sendPhoto'))->getParameters());
-        $bot->method('sendPhoto')->willReturnCallback(function (...$values) use ($names, $failGroup) {
+        $names = array_map(static fn (\ReflectionParameter $p) => $p->getName(), (new \ReflectionMethod(Nutgram::class, 'sendMessage'))->getParameters());
+        $bot->method('sendMessage')->willReturnCallback(function (...$values) use ($names, $failGroup) {
             $args = array_combine(array_slice($names, 0, count($values)), $values);
 
             if ($failGroup && ($args['chat_id'] ?? null) === (int)self::GROUP_CHAT) {
@@ -157,7 +167,6 @@ class PowerTargetDeliveryTest extends TestCase
             $queues,
             $posts,
             $this->createMock(PowerQueueResolver::class),
-            new PowerScheduleImage(dirname(__DIR__, 2)),
             $em,
             new NullLogger(),
             sys_get_temp_dir(),

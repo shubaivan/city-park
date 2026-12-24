@@ -27,6 +27,7 @@ class PowerTargets
     public function __construct(
         private ResidentChatService $residentChat,
         private string $powerZakhidnaChatId = '',
+        private bool $powerReminders = false,
     ) {}
 
     public function residents(): PowerTarget
@@ -37,6 +38,7 @@ class PowerTargets
             $this->residentChat->topic(ResidentChatService::TOPIC_POWER),
             PowerQueueResolver::STREET,
             PowerQueueResolver::HOUSES,
+            reminders: $this->powerReminders,
         );
     }
 
@@ -55,6 +57,7 @@ class PowerTargets
             self::ZAKHIDNA_HOUSES,
             self::ZAKHIDNA_PLACE,
             reminders: false,
+            emergencies: false,
         )];
     }
 }

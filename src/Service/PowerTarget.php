@@ -10,7 +10,8 @@ namespace App\Service;
  * on one street is never read as the same number on another. `place` names the address in
  * the caption instead of the «буд. 17, 19» list; `topic` null means the chat has no
  * topics and the post goes straight into it. `reminders` is whether the «через 15 хвилин»
- * messages go there as well; the daily post and its updates always do.
+ * messages go there as well (off since 24.12.2026, env POWER_REMINDERS); `emergencies`
+ * whether the «🚨» notice does. The daily post and its updates always go.
  */
 final readonly class PowerTarget
 {
@@ -25,6 +26,7 @@ final readonly class PowerTarget
         public array $houses,
         public ?string $place = null,
         public bool $reminders = true,
+        public bool $emergencies = true,
     ) {}
 
     public function isResidents(): bool

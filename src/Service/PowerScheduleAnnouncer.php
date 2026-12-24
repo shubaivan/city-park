@@ -10,7 +10,6 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use SergiX44\Nutgram\Nutgram;
 use SergiX44\Nutgram\Telegram\Properties\ParseMode;
-use SergiX44\Nutgram\Telegram\Types\Internal\InputFile;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
 use SergiX44\Nutgram\Telegram\Types\Message\LinkPreviewOptions;
@@ -84,7 +83,6 @@ class PowerScheduleAnnouncer
         private PowerQueueRepository $queues,
         private PowerSchedulePostRepository $posts,
         private PowerQueueResolver $resolver,
-        private PowerScheduleImage $image,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
         private string $projectDir,
@@ -93,7 +91,7 @@ class PowerScheduleAnnouncer
     /**
      * Read the channel and bring the topic up to date. Returns what it did, one line each.
      *
-     * With $dryRun nothing is sent or stored; the pictures are written to var/ instead.
+     * With $dryRun nothing is sent or stored; the texts are returned instead.
      *
      * @return list<string>
      */
@@ -209,7 +207,7 @@ class PowerScheduleAnnouncer
      */
     private function warnEmergency(PowerTarget $target, array $emergencies, \DateTimeImmutable $now, bool $dryRun): array
     {
-        if (!$target->reminders) {
+        if (!$target->emergencies) {
             return [];
         }
 
@@ -269,10 +267,7 @@ class PowerScheduleAnnouncer
     public static function emergencyText(int $from, int $post): string
     {
         return sprintf(
-            "🚨 <b>Аварійні відключення</b>\n"
-            . "З %s по Черкаській області застосовано графіки аварійних відключень (ГАВ) за командою Укренерго.\n"
-            . "Світло можуть вимкнути поза графіком — і в години, коли за графіком воно має бути. Години для черг ГАВ обленерго не публікує, про скасування окремо не повідомляє.\n"
-            . '<a href="https://t.me/pat_cherkasyoblenergo/%d">Повідомлення Черкасиобленерго</a>',
+            '🚨 Аварійні відключення з %s — світло можуть вимкнути поза графіком · <a href="https://t.me/pat_cherkasyoblenergo/%d">обленерго</a>',
             PowerScheduleImage::clock($from),
             $post,
         );
@@ -327,26 +322,22 @@ class PowerScheduleAnnouncer
 
             $updated = $existing !== null;
             $caption = self::caption($day, $groups, $updated, $now, $target->place);
-            $png = $this->image->render(self::title($day), self::rows($groups, $target->place), 'Черкасиобленерго · t.me/pat_cherkasyoblenergo');
 
             if ($dryRun) {
-                $file = $target->isResidents()
-                    ? sprintf('%s/var/power-preview-%s.png', $this->projectDir, $date)
-                    : sprintf('%s/var/power-preview-%s-%s.png', $this->projectDir, $target->key, $date);
-                file_put_contents($file, $png);
-                $done[] = sprintf("%s[DRY] %s → %s\n%s", $tag, $date, $file, $caption);
+                $done[] = sprintf("%s[DRY] %s\n%s", $tag, $date, $caption);
                 continue;
             }
 
-            $messageId = $this->send($target, $png, $caption, $now);
+            $messageId = $this->send($target, $caption, $now);
 
             if ($messageId === null) {
                 $done[] = sprintf('%s%s: не вдалося надіслати', $tag, $date);
                 continue;
             }
 
+            // The superseded post stays where it is (Иван, 24.12.2026: nothing is deleted);
+            // the new one says «Графік змінено».
             if ($existing !== null) {
-                $this->retire($target, $existing);
                 $existing->replace($signature, $schedule['post'])->setMessageId($messageId);
             } else {
                 $existing = (new PowerSchedulePost($day, $signature, $schedule['post'], $target->key))->setMessageId($messageId);
@@ -692,38 +683,42 @@ class PowerScheduleAnnouncer
      *
      * @param list<array{queue: string, houses: list<string>, outages: list<array{int, int}>}> $groups
      */
+    /**
+     * One line (Иван, 24.12.2026 — the multi-line posts buried people's questions in the topic):
+     * «💡 Світло, чт 24.12 · вимк 10:00–12:00, 16:00–18:00 (4 год) · черга 3.1».
+     */
     public static function caption(\DateTimeImmutable $day, array $groups, bool $updated, \DateTimeImmutable $now, ?string $place = null): string
     {
-        $lines = [];
-
-        if ($updated) {
-            $lines[] = sprintf('🔄 <b>Графік оновлено о %s</b>', $now->format('H:i'));
-        }
-
-        $lines[] = '💡 <b>' . self::title($day) . '</b>';
+        $parts = [($updated ? '🔄 Графік змінено, ' : '💡 Світло, ') . self::shortDay($day)];
 
         foreach ($groups as $group) {
-            $lines[] = '';
-            $lines[] = sprintf('Черга <b>%s</b> · %s', $group['queue'], $place ?? self::housesLabel($group['houses']));
-
             if ($group['outages'] === []) {
-                $lines[] = '✅ Відключень не заплановано.';
-                continue;
+                $parts[] = 'відключень не заплановано';
+            } else {
+                $off = array_sum(array_map(static fn (array $w) => $w[1] - $w[0], $group['outages']));
+                $parts[] = sprintf(
+                    'вимк %s (%s)',
+                    implode(', ', array_map(
+                        static fn (array $w) => PowerScheduleImage::clock($w[0]) . '–' . PowerScheduleImage::clock($w[1]),
+                        $group['outages'],
+                    )),
+                    self::duration($off),
+                );
             }
 
-            foreach ($group['outages'] as [$from, $to]) {
-                $lines[] = sprintf('🔴 %s — вимкнуть', PowerScheduleImage::clock($from));
-                $lines[] = sprintf('🟢 %s — увімкнуть', PowerScheduleImage::clock($to));
-            }
-
-            $off = array_sum(array_map(static fn (array $w) => $w[1] - $w[0], $group['outages']));
-            $lines[] = sprintf('Без світла: %s', self::duration($off));
+            $parts[] = 'черга ' . $group['queue']
+                . ($place !== null ? ' · ' . $place : (count($groups) > 1 ? ' · ' . self::housesLabel($group['houses']) : ''));
         }
 
-        $lines[] = '';
-        $lines[] = '<i>За даними Черкасиобленерго. Якщо графік змінять, тут з\'явиться оновлений.</i>';
+        return implode(' · ', $parts);
+    }
 
-        return implode("\n", $lines);
+    /** «чт 24.12». */
+    public static function shortDay(\DateTimeImmutable $day): string
+    {
+        static $short = [1 => 'пн', 2 => 'вт', 3 => 'ср', 4 => 'чт', 5 => 'пт', 6 => 'сб', 7 => 'нд'];
+
+        return $short[(int)$day->format('N')] . ' ' . $day->format('d.m');
     }
 
     /** «Середа, 29 жовтня». */
@@ -757,36 +752,18 @@ class PowerScheduleAnnouncer
         return trim(($h > 0 ? $h . ' год' : '') . ($m > 0 ? ' ' . $m . ' хв' : '')) ?: '0 хв';
     }
 
-    /**
-     * @param list<array{queue: string, houses: list<string>, outages: list<array{int, int}>}> $groups
-     * @return list<array{label: string, outages: list<array{int, int}>}>
-     */
-    private static function rows(array $groups, ?string $place = null): array
-    {
-        return array_map(static fn (array $g) => [
-            'label' => sprintf('Черга %s · %s', $g['queue'], $place ?? self::housesLabel($g['houses'])),
-            'outages' => $g['outages'],
-        ], $groups);
-    }
-
-    private function send(PowerTarget $target, string $png, string $caption, \DateTimeImmutable $now): ?int
+    private function send(PowerTarget $target, string $text, \DateTimeImmutable $now): ?int
     {
         $hour = (int)$now->format('G');
-        $stream = fopen('php://temp', 'w+b');
-        fwrite($stream, $png);
-        rewind($stream);
 
         try {
-            $message = $this->bot->sendPhoto(
-                photo: InputFile::make($stream, 'svitlo.png'),
+            $message = $this->bot->sendMessage(
+                text: $text,
                 chat_id: (int)$target->chatId,
                 message_thread_id: $target->topic,
-                caption: $caption,
                 parse_mode: ParseMode::HTML,
                 disable_notification: $hour >= self::QUIET_FROM || $hour < self::QUIET_UNTIL,
-                reply_markup: InlineKeyboardMarkup::make()->addRow(
-                    InlineKeyboardButton::make('🔎 Черга за адресою — сайт обленерго', url: self::SITE_URL),
-                ),
+                link_preview_options: LinkPreviewOptions::make(is_disabled: true),
             );
 
             return $message?->message_id;
@@ -794,37 +771,6 @@ class PowerScheduleAnnouncer
             $this->logger->error('power: schedule post failed', ['target' => $target->key, 'error' => $e->getMessage()]);
 
             return null;
-        }
-    }
-
-    /** The superseded post goes; where Telegram refuses, it is marked as old instead. */
-    private function retire(PowerTarget $target, PowerSchedulePost $old): void
-    {
-        $messageId = $old->getMessageId();
-
-        if ($messageId === null) {
-            return;
-        }
-
-        $chatId = (int)$target->chatId;
-
-        try {
-            $this->bot->deleteMessage($chatId, $messageId);
-
-            return;
-        } catch (\Throwable $e) {
-            $this->logger->info('power: could not delete the old schedule, marking it', ['error' => $e->getMessage()]);
-        }
-
-        try {
-            $this->bot->editMessageCaption(
-                chat_id: $chatId,
-                message_id: $messageId,
-                caption: '⛔ <s>' . self::title($old->getDay()) . '</s> — графік змінили, актуальний нижче.',
-                parse_mode: ParseMode::HTML,
-            );
-        } catch (\Throwable $e) {
-            $this->logger->warning('power: could not mark the old schedule', ['error' => $e->getMessage()]);
         }
     }
 

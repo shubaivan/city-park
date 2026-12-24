@@ -9,6 +9,7 @@ parameters:
     # «📄 Витяг» files are personal data: kept outside public/, never given a URL.
     # EXTRACTS_DIR may point elsewhere; by default they stay under var/.
     env(EXTRACTS_DIR): '%kernel.project_dir%/var/uploads/extracts'
+    env(POWER_REMINDERS): '0'
 
 services:
     # default configuration for services in *this* file
@@ -37,6 +38,8 @@ services:
             $topicCleaning: '%env(string:RESIDENT_CHAT_TOPIC_CLEANING)%'
             # Another chat that gets the outage schedule, without topics (PowerTargets).
             $powerZakhidnaChatId: '%env(string:POWER_ZAKHIDNA_CHAT_ID)%'
+            # «через 15 хвилин» reminders in «💡 Світло»: off since 24.12.2026 (Иван); 1 brings them back.
+            $powerReminders: '%env(bool:POWER_REMINDERS)%'
             # Panel login → Telegram chat, «login:id,login:id» (AdminTelegramChats).
             $adminTelegramChats: '%env(string:ADMIN_TELEGRAM_CHATS)%'
             $webhookSecret: '%env(string:WEBHOOK_SECRET)%'

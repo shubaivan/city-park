@@ -259,14 +259,10 @@ class PowerScheduleRulesTest extends TestCase
 
         $caption = PowerScheduleAnnouncer::caption(self::now()->setTime(0, 0), $groups, false, self::now());
 
-        $this->assertStringContainsString('Світло · середа, 28 жовтня', $caption);
-        $this->assertStringContainsString('Черга <b>3.1</b> · буд. 17, 19', $caption);
-        $this->assertMatchesRegularExpression('/🔴 12:00 — вимкнуть\n🟢 14:00 — увімкнуть\n🔴 17:00 — вимкнуть\n🟢 19:00 — увімкнуть/u', $caption);
-        $this->assertStringContainsString('Без світла: 4 год', $caption);
-        $this->assertStringNotContainsString('оновлено', $caption);
+        $this->assertSame('💡 Світло, ср 28.10 · вимк 12:00–14:00, 17:00–19:00 (4 год) · черга 3.1', $caption);
 
         $updated = PowerScheduleAnnouncer::caption(self::now()->setTime(0, 0), $groups, true, self::now('2026-10-28 14:05'));
-        $this->assertStringStartsWith('🔄 <b>Графік оновлено о 14:05</b>', $updated);
+        $this->assertSame('🔄 Графік змінено, ср 28.10 · вимк 12:00–14:00, 17:00–19:00 (4 год) · черга 3.1', $updated);
     }
 
     public function testADayWithoutOutagesSaysSo(): void
@@ -278,8 +274,7 @@ class PowerScheduleRulesTest extends TestCase
             self::now(),
         );
 
-        $this->assertStringContainsString('✅ Відключень не заплановано.', $caption);
-        $this->assertStringNotContainsString('🔴', $caption);
+        $this->assertSame('💡 Світло, ср 28.10 · відключень не заплановано · черга 3.1', $caption);
     }
 
     public function testDurations(): void
@@ -368,21 +363,22 @@ class PowerScheduleRulesTest extends TestCase
         $groups = PowerScheduleAnnouncer::groups(['6' => '3.1'], ['3.1' => [[720, 840]]]);
         $caption = PowerScheduleAnnouncer::caption(new \DateTimeImmutable('2026-11-02', $tz), $groups, false, new \DateTimeImmutable('2026-11-02 09:00', $tz), 'пров. Західний');
 
-        $this->assertStringContainsString('Черга <b>3.1</b> · пров. Західний', $caption);
-        $this->assertStringNotContainsString('буд.', $caption);
-
-        $rows = new \ReflectionMethod(PowerScheduleAnnouncer::class, 'rows');
-        $this->assertSame('Черга 3.1 · пров. Західний', $rows->invoke(null, $groups, 'пров. Західний')[0]['label']);
+        $this->assertSame('💡 Світло, пн 02.11 · вимк 12:00–14:00 (2 год) · черга 3.1 · пров. Західний', $caption);
     }
 
-    /** Without a place the residents' caption reads exactly as it did. */
-    public function testTheResidentsCaptionIsUnchanged(): void
+    /** One queue for every building: the line names the queue only; several queues name their buildings. */
+    public function testTheResidentsLineNamesBuildingsOnlyWhenQueuesDiffer(): void
     {
         $tz = new \DateTimeZone('Europe/Kyiv');
         $groups = PowerScheduleAnnouncer::groups(['17' => '3.1', '19' => '3.1'], ['3.1' => [[720, 840]]]);
         $caption = PowerScheduleAnnouncer::caption(new \DateTimeImmutable('2026-11-02', $tz), $groups, false, new \DateTimeImmutable('2026-11-02 09:00', $tz));
 
-        $this->assertStringContainsString('Черга <b>3.1</b> · буд. 17, 19', $caption);
+        $this->assertStringEndsWith('· черга 3.1', $caption);
+
+        $split = PowerScheduleAnnouncer::groups(['17' => '3.1', '19' => '4.2'], ['3.1' => [[720, 840]], '4.2' => []]);
+        $both = PowerScheduleAnnouncer::caption(new \DateTimeImmutable('2026-11-02', $tz), $split, false, new \DateTimeImmutable('2026-11-02 09:00', $tz));
+        $this->assertStringContainsString('черга 3.1 · буд. 17', $both);
+        $this->assertStringContainsString('черга 4.2 · буд. 19', $both);
     }
 
     public function testTheGroupIsATargetOnlyOnceItsChatIsConfigured(): void
@@ -467,7 +463,8 @@ class PowerScheduleRulesTest extends TestCase
         $text = PowerScheduleAnnouncer::emergencyText(724, 1967);
 
         $this->assertStringContainsString('Аварійні відключення', $text);
-        $this->assertStringContainsString('З 12:04', $text);
+        $this->assertStringContainsString('з 12:04', $text);
+        $this->assertStringNotContainsString("\n", $text);
         $this->assertStringContainsString('поза графіком', $text);
         $this->assertStringContainsString('https://t.me/pat_cherkasyoblenergo/1967', $text);
     }
