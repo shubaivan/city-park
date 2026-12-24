@@ -452,7 +452,7 @@ class StartCommand extends Command
 
         return OsbbContacts::chair() . "\n"
             . OsbbContacts::accountant() . "\n"
-            . "<i>Особові рахунки, нарахування, борги, прив'язка квартири — до бухгалтера.</i>\n"
+            . "<i>Особові рахунки, нарахування, борги — до бухгалтера. Прив'язка до квартири та ролі — до Івана.</i>\n"
             . OsbbContacts::repairs() . "\n"
             . "<i>Що зламалось у будинку і що з цим робиться — до нього, або через «🔧 Заявки».</i>\n"
             . OsbbContacts::developer() . "\n"

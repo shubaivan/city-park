@@ -177,7 +177,7 @@ class VotingMenuCommand
                 $bot,
                 $edit,
                 "🗳️ <b>Голосування</b>\n\nВаш акаунт не підтверджений ОСББ — голосування недоступне.\n"
-                . "Зв'яжіться з бухгалтером ОСББ:\n" . OsbbContacts::ACCOUNTANT_LINE,
+                . 'Щоб вас прив’язали, ' . OsbbContacts::VERIFY . '.',
                 InlineKeyboardMarkup::make()->addRow(StartCommand::homeButton())
             );
             return;

@@ -132,7 +132,7 @@ class RentalPublish extends Conversation
         if (!$account) {
             $bot->sendMessage(
                 text: "Ваш акаунт не підтверджений ОСББ — опублікувати оголошення не вийде.\n"
-                    . "Зв'яжіться з бухгалтером ОСББ:\n" . OsbbContacts::ACCOUNTANT_LINE,
+                    . 'Щоб вас прив’язали, ' . OsbbContacts::VERIFY . '.',
                 parse_mode: ParseMode::HTML,
             );
             $this->end();

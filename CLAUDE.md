@@ -1597,6 +1597,17 @@ second object gets it in his owner group with `bin/console object:group-link <hi
 <new особовий> [--note] [--dry-run]`, the panel's `OwnerGroupService::link`. It refuses an
 object that has its own people or another group. Same pattern for roles: `resident:set-role`.
 
+**«🪪 Документи особи» (24.12.2026).** Passport page with the ПІБ on the resident card
+(`person_document`, files in `PERSON_DOCS_DIR`, default `var/uploads/person-docs`, same private
+store as extracts). ROLE_ADMIN only, own security.yaml rule ahead of the complaints role's GET;
+upload/delete journalled. Console: `bin/console person-doc:import <tgId> passport <file>
+[--admin=main_admin] [--dry-run]`. Owners' passports are deleted after the check, tenants' kept.
+
+**Resident verification goes to Ivan only (24.12.2026).** Linking, roles, chat access,
+«номера немає в реєстрі», /people and removal notices say `OsbbContacts::VERIFY`
+(«напишіть в Telegram: написати» → t.me/shubaivan). The accountant stays for debts, payments
+and особові рахунки; block messages still list the ОСББ contacts.
+
 **«👥 Мешканці об'єкта» (/people, 24.12.2026).** Everyone linked to the reader's object; an
 owner (role «Власник») may take a non-owner off his object or its owner group, after a confirm.
 Removing only — adding stays the accountant's in the panel, so the bot still links nobody.

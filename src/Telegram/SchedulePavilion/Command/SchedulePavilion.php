@@ -107,7 +107,7 @@ class SchedulePavilion extends Conversation
 
         if (!$account) {
             $bot->sendMessage(
-                text: "Ви не можете бронювати! Ваш акаунт не підтверджений ОСББ.\n\nЗв'яжіться з нами:\n" . OsbbContacts::BOTH_LINES,
+                text: "Ви не можете бронювати: ваш акаунт не підтверджений ОСББ.\n\nЩоб вас прив’язали, " . OsbbContacts::VERIFY . '.',
                 parse_mode: ParseMode::HTML,
             );
             return;

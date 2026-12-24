@@ -7,6 +7,7 @@ use App\Repository\TelegramUserRepository;
 use App\Service\ActionLog\ActorContext;
 use App\Service\ResidentUnlink;
 use SergiX44\Nutgram\Nutgram;
+use SergiX44\Nutgram\Telegram\Properties\ParseMode;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -88,7 +89,7 @@ class ResidentUnlinkCommand extends Command
 
         if (!$kicked) {
             try {
-                $this->bot->sendMessage(text: sprintf(ResidentUnlink::OWNER_NOTICE, $place), chat_id: (int)$person->getChatId());
+                $this->bot->sendMessage(text: sprintf(ResidentUnlink::OWNER_NOTICE, htmlspecialchars($place, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')), chat_id: (int)$person->getChatId(), parse_mode: ParseMode::HTML);
             } catch (\Throwable) {
                 $io->writeln('(повідомлення не доставлено — можливо, бот заблоковано)');
             }

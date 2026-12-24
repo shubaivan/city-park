@@ -34,7 +34,7 @@ class ResidentChatSweep
 
     public const GOODBYE = "👋 <b>Вас видалено з чату мешканців ЖК</b>\n\n"
         . "Ваш Telegram більше не прив’язаний до жодного об’єкта нерухомості ОСББ, а чат — тільки для мешканців. До побачення.\n\n"
-        . '<i>Якщо це помилка — зверніться до бухгалтера ОСББ: після прив’язки бот знову пустить вас до чату.</i>';
+        . '<i>Якщо це помилка — ' . OsbbContacts::VERIFY . '. Після прив’язки бот знову пустить вас до чату.</i>';
 
     public function __construct(
         private ResidentChatService $residentChat,

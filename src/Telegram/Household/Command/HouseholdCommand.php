@@ -6,6 +6,7 @@ use App\Entity\Account;
 use App\Entity\TelegramUser;
 use App\Repository\TelegramUserRepository;
 use App\Service\OwnerGroupService;
+use App\Service\OsbbContacts;
 use App\Service\ResidentUnlink;
 use App\Service\TelegramUserService;
 use App\Telegram\Start\Command\StartCommand;
@@ -138,8 +139,8 @@ class HouseholdCommand
                 . implode("\n", $lines)
                 . "\n\n"
                 . ($me->getRole() === TelegramUser::ROLE_OWNER
-                    ? '<i>Ви можете відвʼязати орендаря чи члена сімʼї, який тут більше не живе. Додати людину — через бухгалтера ОСББ.</i>'
-                    : '<i>Відвʼязати людину може власник, додати — бухгалтер ОСББ.</i>'),
+                    ? '<i>Ви можете відвʼязати орендаря чи члена сімʼї, який тут більше не живе. Щоб додати людину, ' . OsbbContacts::VERIFY . '.</i>'
+                    : '<i>Відвʼязати людину може власник. Щоб додати, ' . OsbbContacts::VERIFY . '.</i>'),
             parse_mode: ParseMode::HTML,
             reply_markup: $markup,
         );
@@ -151,7 +152,7 @@ class HouseholdCommand
             text: sprintf(
                 "Відвʼязати <b>%s</b> від <b>%s</b>?\n\n"
                     . 'Людина більше не зможе користуватися ботом як мешканець і буде видалена з чату мешканців. '
-                    . 'Повернути привʼязку зможе лише бухгалтер ОСББ.',
+                    . 'Повернути привʼязку можна лише через Івана Шубу.',
                 self::esc($target->getDisplayName()),
                 self::esc((string)$target->getAccount()?->getPlaceLabel()),
             ),
@@ -171,8 +172,9 @@ class HouseholdCommand
         if (!$kicked) {
             try {
                 $bot->sendMessage(
-                    text: sprintf(ResidentUnlink::OWNER_NOTICE, $place),
+                    text: sprintf(ResidentUnlink::OWNER_NOTICE, htmlspecialchars($place, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')),
                     chat_id: (int)$target->getChatId(),
+                    parse_mode: ParseMode::HTML,
                 );
             } catch (\Throwable) {
                 // They may have blocked the bot; the unlink stands either way.

@@ -72,8 +72,13 @@ class OsbbContacts
      * request (Аліна, 20.10.2026: «бо задовбалась це всім писати»). Without it every
      * «додайте мене» starts a round of «а яка адреса? а на кого оформлено?».
      */
-    public const ACCOUNTANT_REQUEST_DETAILS = 'вказавши адресу (або всі адреси, якщо об’єктів кілька), '
-        . 'на кого оформлено та номер телефону';
+    /**
+     * Linking, roles, chat access, «номера немає в реєстрі» — Ivan only since 24.12.2026:
+     * the accountant and the head of the ОСББ are out of resident verification.
+     */
+    public const VERIFY_LINK = '<a href="https://t.me/' . self::DEV_USERNAME . '">написати</a>';
+    public const VERIFY = 'напишіть в Telegram: ' . self::VERIFY_LINK;
+
 
     public const ACCOUNTANT_LINE = '🧾 Аліна, бухгалтер ОСББ — '
         . '<a href="tel:+380936583202">' . self::ACCOUNTANT_PHONE . '</a> · '

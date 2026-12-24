@@ -28,7 +28,7 @@ use SergiX44\Nutgram\Nutgram;
 class ResidentUnlink
 {
     /** To somebody taken off at the owner's word who was not in the chat to be told there. */
-    public const OWNER_NOTICE = 'ℹ️ Власник відвʼязав вас від обʼєкта %s. Якщо це помилка — зверніться до бухгалтера ОСББ.';
+    public const OWNER_NOTICE = 'ℹ️ Власник відвʼязав вас від обʼєкта %s. Якщо це помилка — ' . OsbbContacts::VERIFY . '.';
 
     public function __construct(
         private EntityManagerInterface $em,
