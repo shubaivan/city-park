@@ -359,6 +359,30 @@
                 </div>
                 {% endif %}
 
+                {# ---------- «🏠 Орендар: запит власнику» (24.12.2026) ----------
+                   An identified tenant is not linked here: the owners are asked in the bot and
+                   only their «Так» links them (TenantConfirmation). #}
+                {% if not account and is_granted('ROLE_ADMIN') %}
+                <div class="card res-card" id="tenant">
+                    <div class="card-header">🏠 Орендар: запит власнику</div>
+                    <div class="card-body p-3">
+                        <form method="post" action="{{ path('app_admin_resident_tenant', {id: user.id}) }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token('tenant-' ~ user.id) }}">
+                            <div class="form-row align-items-center">
+                                <div class="col-12 col-sm-8 mb-1">
+                                    <select name="account_number" class="form-control form-control-sm js-object-search"
+                                            data-placeholder="обʼєкт, який орендує" required></select>
+                                </div>
+                                <div class="col-12 col-sm-4 mb-1">
+                                    <button class="btn btn-sm btn-outline-primary btn-block">Запит власнику</button>
+                                </div>
+                            </div>
+                        </form>
+                        <div class="small text-muted mt-1">Власники обʼєкта отримають у боті «Підтверджуєте?». До ✅ людина не привʼязана й не має жодних можливостей; без відповіді за добу запит знімається.</div>
+                    </div>
+                </div>
+                {% endif %}
+
                 {# ---------- «🪪 Документи особи» (24.12.2026) ----------
                    Passport page with the ПІБ: how we identify somebody before linking them.
                    Owners' passports are deleted after the check; tenants' are kept. #}

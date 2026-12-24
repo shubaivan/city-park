@@ -6,6 +6,7 @@ use App\Entity\Account;
 use App\Entity\TelegramUser;
 use App\Repository\ExpectedResidentRepository;
 use App\Repository\TelegramUserRepository;
+use App\Repository\TenantRequestRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
 class TelegramUserService
@@ -15,8 +16,17 @@ class TelegramUserService
     public function __construct(
         private TelegramUserRepository $telegramUserRepository,
         private ExpectedResidentRepository $expectedResidents,
-        private EntityManagerInterface $em
+        private EntityManagerInterface $em,
+        private ?TenantRequestRepository $tenantRequests = null,
     ) {}
+
+    /** The object a pending tenant is waiting on, or null (TenantConfirmation). */
+    public function pendingTenantPlace(TelegramUser $user): ?string
+    {
+        $request = $user->getAccount() === null ? $this->tenantRequests?->pendingFor($user) : null;
+
+        return $request?->getAccount()->getPlaceLabel();
+    }
 
     public function initUser(array $from)
     {
@@ -96,6 +106,12 @@ class TelegramUserService
     {
         if ($user->getAccount()) {
             return $user->getAccount();
+        }
+
+        // A tenant waiting for the owner's «Так» has no rights at all — no number on record
+        // may link them around that question.
+        if ($this->tenantRequests?->pendingFor($user) !== null) {
+            return null;
         }
 
         $account = $this->telegramUserRepository->findAccountByConditionalPhone(

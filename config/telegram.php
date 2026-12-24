@@ -218,6 +218,9 @@ $bot->onCallbackQueryData(\App\Telegram\Household\Command\HouseholdCommand::MENU
 $bot->onCallbackQueryData('^people:(?:rm|ok):\d+$', \App\Telegram\Household\Command\HouseholdCommand::class);
 $bot->onCommand('people', \App\Telegram\Household\Command\HouseholdCommand::class);
 
+// «Підтвердіть орендаря» — the owner's ✅/❌ (TenantConfirmation, 24.12.2026).
+$bot->onCallbackQueryData('^tenant:(?:yes|no):\d+$', \App\Telegram\Tenant\Command\TenantConfirmCommand::class);
+
 // The debtors' board: the menu block is rendered by StartCommand, this is the full list.
 $bot->onCallbackQueryData(\App\Telegram\Debt\Command\DebtBoardCommand::MENU_CALLBACK, \App\Telegram\Debt\Command\DebtBoardCommand::class);
 // The report is 149 flats long and paged; the dead counter button answers with nothing.

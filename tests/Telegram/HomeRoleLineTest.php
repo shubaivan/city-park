@@ -30,4 +30,12 @@ class HomeRoleLineTest extends TestCase
     {
         $this->assertStringContainsString('Ви — <b>не підтверджений мешканець</b>', StartCommand::renderWho(false, TelegramUser::ROLE_OWNER));
     }
+
+    public function testAPendingTenantIsToldTheyWaitForTheOwner(): void
+    {
+        $line = StartCommand::renderWho(false, null, 'буд. 19, кв. 17');
+
+        $this->assertStringContainsString('Очікує підтвердження власника', $line);
+        $this->assertStringContainsString('буд. 19, кв. 17', $line);
+    }
 }

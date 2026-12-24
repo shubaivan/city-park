@@ -1608,6 +1608,18 @@ upload/delete journalled. Console: `bin/console person-doc:import <tgId> passpor
 write plus role, journalled as `--admin`; refuses if already linked there, and refuses another
 object unless `--move`. The person gets «✅ Вас привʼязано…» with a personal chat link.
 
+**The owner confirms the tenant (24.12.2026, `TenantConfirmation`, table `tenant_request`).**
+`bin/console tenant:propose <tgId> --account=<особовий> [--dry-run]` or the resident card's
+«🏠 Орендар: запит власнику»: the person stays **unlinked** (so no chat, booking, votes or
+anything else — every gate already needs a link, and `resolveAccount()` will not auto-link a
+pending person), the start screen says «⏳ Очікує підтвердження власника», and every «Власник»
+of the object or its owner group gets «Підтвердіть орендаря … Підтверджуєте?» ✅/❌
+(`tenant:yes|no:<id>`). ✅ → linked, role орендар, personal chat link. ❌ → request dropped,
+person told. No owner in the bot → nobody asked, Ivan told (main_admin chat), request waits.
+`tenant:expire` (cron hourly) drops new requests unanswered for 24 h (person + Ivan told).
+`tenant:recheck [--dry-run]` (one-time): the same question about tenants linked before; ❌
+unlinks, silence only gets listed for Ivan after 24 h; objects without an owner are skipped.
+
 **Resident verification goes to Ivan only (24.12.2026).** Linking, roles, chat access,
 «номера немає в реєстрі», /people and removal notices say `OsbbContacts::VERIFY`
 («напишіть в Telegram: написати» → t.me/shubaivan). The accountant stays for debts, payments

@@ -1,0 +1,237 @@
+<?php
+
+namespace App\Tests\Service;
+
+use App\Entity\Account;
+use App\Entity\TelegramUser;
+use App\Entity\TenantRequest;
+use App\Repository\AccountRepository;
+use App\Repository\TelegramUserRepository;
+use App\Repository\TenantRequestRepository;
+use App\Service\ActionLog\AdminActionJournal;
+use App\Service\AdminTelegramChats;
+use App\Service\ResidentChatInvites;
+use App\Service\ResidentUnlink;
+use App\Service\TenantConfirmation;
+use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\TestCase;
+use SergiX44\Nutgram\Nutgram;
+
+/**
+ * The owner confirms the tenant: «Так» links, «Ні» drops (or unlinks, for a recheck), a day of
+ * silence drops a new request and tells Ivan, and an object with no owner asks nobody.
+ */
+class TenantConfirmationTest extends TestCase
+{
+    private const IVAN_CHAT = 999;
+
+    /** @var array<int, string[]> chat id → texts */
+    private array $sent = [];
+    private array $owners = [];
+    private ?TenantRequest $stored = null;
+    private array $expiredNew = [];
+    private array $unansweredRecheck = [];
+    private int $unlinks = 0;
+    private Account $flat;
+
+    protected function setUp(): void
+    {
+        $this->flat = $this->object(98, '210017');
+    }
+
+    private function object(int $id, string $number): Account
+    {
+        $account = (new Account())->setAccountNumber($number)->setHouseNumber('19')->setApartmentNumber('17');
+        (new \ReflectionProperty(Account::class, 'id'))->setValue($account, $id);
+
+        return $account;
+    }
+
+    private function person(int $id, ?string $role = null, ?Account $account = null): TelegramUser
+    {
+        $user = (new TelegramUser())->setTelegramId((string)(1000 + $id))->setChatId((string)$id)->setFirstName('P' . $id)->setPhoneNumber('380952113759')->setRole($role)->setAccount($account);
+        (new \ReflectionProperty(TelegramUser::class, 'id'))->setValue($user, $id);
+
+        return $user;
+    }
+
+    private function service(): TenantConfirmation
+    {
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->method('persist')->willReturnCallback(function ($entity): void {
+            if ($entity instanceof TenantRequest) {
+                (new \ReflectionProperty(TenantRequest::class, 'id'))->setValue($entity, 5);
+                $this->stored = $entity;
+            }
+        });
+
+        $requests = $this->createMock(TenantRequestRepository::class);
+        $requests->method('find')->willReturnCallback(fn () => $this->stored);
+        $requests->method('askedBefore')->willReturnCallback(fn (string $kind) => $kind === TenantRequest::KIND_NEW ? $this->expiredNew : $this->unansweredRecheck);
+
+        $users = $this->createMock(TelegramUserRepository::class);
+        $users->method('linkedTo')->willReturnCallback(fn () => $this->owners);
+
+        $accounts = $this->createMock(AccountRepository::class);
+        $accounts->method('findGroupSiblings')->willReturnCallback(fn (Account $a) => [$a]);
+
+        $unlink = $this->createMock(ResidentUnlink::class);
+        $unlink->method('unlink')->willReturnCallback(function ($bot, TelegramUser $p): bool {
+            ++$this->unlinks;
+            $p->setAccount(null);
+
+            return false;
+        });
+
+        $invites = $this->createMock(ResidentChatInvites::class);
+        $invites->method('personalLink')->willReturn('https://t.me/+invite');
+
+        return new TenantConfirmation($em, $requests, $users, $accounts, $this->createMock(AdminActionJournal::class), new AdminTelegramChats('main_admin:' . self::IVAN_CHAT), $unlink, $invites);
+    }
+
+    private function bot(): Nutgram
+    {
+        $bot = $this->createMock(Nutgram::class);
+        $names = array_map(static fn (\ReflectionParameter $p) => $p->getName(), (new \ReflectionMethod(Nutgram::class, 'sendMessage'))->getParameters());
+        $bot->method('sendMessage')->willReturnCallback(function (...$values) use ($names) {
+            $args = array_combine(array_slice($names, 0, count($values)), $values);
+            $this->sent[(int)$args['chat_id']][] = (string)$args['text'];
+
+            return null;
+        });
+
+        return $bot;
+    }
+
+    public function testTheOwnersAreAskedAndThePersonStaysUnlinked(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $this->owners = [$owner];
+        $tenant = $this->person(2);
+
+        $this->assertSame(TenantConfirmation::PROPOSED, $this->service()->propose($this->bot(), $tenant, $this->flat, 'main_admin'));
+        $this->assertNull($tenant->getAccount());
+        $this->assertStringContainsString('вказав(ла), що орендує ваш обʼєкт', $this->sent[1][0]);
+        $this->assertStringContainsString('+380 ** *** 37 59', $this->sent[1][0]);
+        $this->assertStringContainsString('⏳', $this->sent[2][0]);
+    }
+
+    public function testYesLinksThemAsATenantWithAChatLink(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $this->owners = [$owner];
+        $tenant = $this->person(2);
+        $service = $this->service();
+        $service->propose($this->bot(), $tenant, $this->flat, 'main_admin');
+
+        $service->decide($this->bot(), 5, $owner, true);
+
+        $this->assertSame($this->flat, $tenant->getAccount());
+        $this->assertSame(TelegramUser::ROLE_TENANT, $tenant->getRole());
+        $this->assertSame(TenantRequest::CONFIRMED, $this->stored->getStatus());
+        $this->assertStringContainsString('https://t.me/+invite', end($this->sent[2]));
+    }
+
+    public function testNoLeavesThemUnlinkedAndTellsThem(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $this->owners = [$owner];
+        $tenant = $this->person(2);
+        $service = $this->service();
+        $service->propose($this->bot(), $tenant, $this->flat, 'main_admin');
+
+        $service->decide($this->bot(), 5, $owner, false);
+
+        $this->assertNull($tenant->getAccount());
+        $this->assertSame(TenantRequest::REJECTED, $this->stored->getStatus());
+        $this->assertStringContainsString('не підтвердив', end($this->sent[2]));
+    }
+
+    public function testSomebodyWhoIsNotAnOwnerCannotDecide(): void
+    {
+        $this->owners = [$this->person(1, TelegramUser::ROLE_OWNER, $this->flat)];
+        $tenant = $this->person(2);
+        $service = $this->service();
+        $service->propose($this->bot(), $tenant, $this->flat, 'main_admin');
+
+        $answer = $service->decide($this->bot(), 5, $this->person(3, TelegramUser::ROLE_FAMILY, $this->flat), true);
+
+        $this->assertStringContainsString('лише власник', $answer);
+        $this->assertTrue($this->stored->isPending());
+        $this->assertNull($tenant->getAccount());
+    }
+
+    public function testNoOwnerInTheBotAsksNobodyAndTellsIvan(): void
+    {
+        $this->owners = [];
+        $tenant = $this->person(2);
+
+        $this->assertSame(TenantConfirmation::NO_OWNER, $this->service()->propose($this->bot(), $tenant, $this->flat, 'main_admin'));
+        $this->assertTrue($this->stored->isPending());
+        $this->assertNull($this->stored->getAskedAt());
+        $this->assertArrayHasKey(self::IVAN_CHAT, $this->sent);
+        $this->assertArrayNotHasKey(2, $this->sent);
+    }
+
+    public function testADayOfSilenceDropsTheRequestAndTellsThePersonAndIvan(): void
+    {
+        $tenant = $this->person(2);
+        $request = (new TenantRequest($tenant, $this->flat, TenantRequest::KIND_NEW, 'main_admin'))->markAsked();
+        $this->expiredNew = [$request];
+
+        $this->assertSame(['expired' => 1, 'unanswered' => 0], $this->service()->expire($this->bot()));
+        $this->assertSame(TenantRequest::EXPIRED, $request->getStatus());
+        $this->assertStringContainsString('протягом доби', $this->sent[2][0]);
+        $this->assertArrayHasKey(self::IVAN_CHAT, $this->sent);
+    }
+
+    public function testARecheckNoUnlinksTheTenant(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $this->owners = [$owner];
+        $tenant = $this->person(2, TelegramUser::ROLE_TENANT, $this->flat);
+        $service = $this->service();
+        $service->recheck($this->bot(), $tenant, 'main_admin');
+
+        $service->decide($this->bot(), 5, $owner, false);
+
+        $this->assertSame(1, $this->unlinks);
+        $this->assertNull($tenant->getAccount());
+    }
+
+    public function testARecheckYesKeepsThemAndTellsThemNothing(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $this->owners = [$owner];
+        $tenant = $this->person(2, TelegramUser::ROLE_TENANT, $this->flat);
+        $service = $this->service();
+        $service->recheck($this->bot(), $tenant, 'main_admin');
+
+        $service->decide($this->bot(), 5, $owner, true);
+
+        $this->assertSame(TenantRequest::CONFIRMED, $this->stored->getStatus());
+        $this->assertSame($this->flat, $tenant->getAccount());
+        $this->assertArrayNotHasKey(2, $this->sent);
+    }
+
+    public function testARecheckNobodyAnsweredKeepsTheTenantAndListsThemForIvan(): void
+    {
+        $tenant = $this->person(2, TelegramUser::ROLE_TENANT, $this->flat);
+        $request = (new TenantRequest($tenant, $this->flat, TenantRequest::KIND_RECHECK, 'main_admin'))->markAsked();
+        $this->unansweredRecheck = [$request];
+
+        $this->assertSame(['expired' => 0, 'unanswered' => 1], $this->service()->expire($this->bot()));
+        $this->assertTrue($request->isPending());
+        $this->assertNotNull($request->getReportedAt());
+        $this->assertSame($this->flat, $tenant->getAccount());
+        $this->assertStringContainsString('не відповіли', $this->sent[self::IVAN_CHAT][0]);
+    }
+
+    public function testARecheckOfAnObjectWithoutAnOwnerIsSkipped(): void
+    {
+        $this->owners = [];
+
+        $this->assertSame(TenantConfirmation::NO_OWNER, $this->service()->recheck($this->bot(), $this->person(2, TelegramUser::ROLE_TENANT, $this->flat), 'main_admin'));
+        $this->assertNull($this->stored);
+    }
+}
