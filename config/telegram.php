@@ -215,7 +215,7 @@ $bot->onCommand('extract', \App\Telegram\Extract\Command\ExtractCommand::class);
 
 // «👥 Мешканці об'єкта» — the owner takes people off his object; adding stays the panel's.
 $bot->onCallbackQueryData(\App\Telegram\Household\Command\HouseholdCommand::MENU_CALLBACK, \App\Telegram\Household\Command\HouseholdCommand::class);
-$bot->onCallbackQueryData('^people:(rm|ok):\d+$', \App\Telegram\Household\Command\HouseholdCommand::class);
+$bot->onCallbackQueryData('^people:(?:rm|ok):\d+$', \App\Telegram\Household\Command\HouseholdCommand::class);
 $bot->onCommand('people', \App\Telegram\Household\Command\HouseholdCommand::class);
 
 // The debtors' board: the menu block is rendered by StartCommand, this is the full list.
