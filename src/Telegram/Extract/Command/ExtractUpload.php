@@ -34,6 +34,13 @@ class ExtractUpload extends Conversation
 {
     public const START_PREFIX = 'extract:up:';
 
+    public const PROMPT = "📎 <b>Надішліть витяг прямо сюди, у цей чат</b>, наступним повідомленням.\n\n"
+        . "Як це зробити:\n"
+        . "1. Натисніть <b>скрепку 📎</b> внизу, поруч із полем для тексту.\n"
+        . "2. Виберіть <b>фото</b> витягу (або файл PDF).\n"
+        . "3. Натисніть <b>Надіслати</b>.\n\n"
+        . 'Підійде фото паперового витягу, зроблене телефоном. Головне, щоб текст було добре видно.';
+
     protected ?string $step = 'start';
 
     public ?int $accountId = null;
@@ -108,12 +115,7 @@ class ExtractUpload extends Conversation
         }
 
         $bot->sendMessage(
-            text: sprintf(
-                "📄 Надішліть витяг для <b>%s</b> — PDF-файл або фото (JPG, PNG), до 12 МБ.\n\n"
-                    . "<b>Завантажити можна лише один раз</b>, тож перевірте, що це витяг саме на цей об'єкт.\n"
-                    . '<i>Якщо витяг на кількох сторінках — найкраще одним PDF-файлом.</i>',
-                self::esc($object->getPlaceLabel()),
-            ),
+            text: self::PROMPT,
             parse_mode: ParseMode::HTML,
             reply_markup: InlineKeyboardMarkup::make()
                 ->addRow(InlineKeyboardButton::make('⬅️ Скасувати', callback_data: ExtractCommand::MENU_CALLBACK)),

@@ -242,7 +242,7 @@ class ExtractUploadFlowTest extends TestCase
 
         $text = implode("\n", $this->texts());
         $this->assertStringContainsString('уже завантажено', $text);
-        $this->assertStringNotContainsString('Надішліть витяг для', $text);
+        $this->assertStringNotContainsString(ExtractUpload::PROMPT, $text);
     }
 
     /** A replayed or forged button for somebody else's object is refused. */
@@ -254,7 +254,7 @@ class ExtractUploadFlowTest extends TestCase
 
         $text = implode("\n", $this->texts());
         $this->assertStringContainsString("лише для свого об'єкта", $text);
-        $this->assertStringNotContainsString('Надішліть витяг для', $text);
+        $this->assertStringNotContainsString(ExtractUpload::PROMPT, $text);
     }
 
     public function testStartingOnOwnObjectAsksForTheFile(): void
@@ -262,7 +262,7 @@ class ExtractUploadFlowTest extends TestCase
         $bot = $this->bot(callback: ExtractUpload::START_PREFIX . self::OBJECT);
         $this->step($this->conversation('start'), $bot, 'start');
 
-        $this->assertStringContainsString('Надішліть витяг для <b>буд. 21, кв. 12</b>', $this->texts()[0]);
+        $this->assertSame(ExtractUpload::PROMPT, $this->texts()[0]);
     }
 
     /** Only a linked resident gets anywhere — the menu says /phone to everybody else. */
