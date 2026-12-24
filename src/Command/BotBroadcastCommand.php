@@ -59,6 +59,7 @@ class BotBroadcastCommand extends Command
             ->addOption('only', null, InputOption::VALUE_REQUIRED, 'Send to this telegram id only (a test)')
             ->addOption('linked', null, InputOption::VALUE_NONE, 'Only residents linked to an object (news that concerns nobody else)')
             ->addOption('owners', null, InputOption::VALUE_NONE, 'Only linked residents with role «Власник»')
+            ->addOption('no-role', null, InputOption::VALUE_NONE, 'Only linked residents whose role nobody has set yet')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Count who would get it and stop');
     }
 
@@ -122,6 +123,11 @@ class BotBroadcastCommand extends Command
 
             // «📄 Витяг»: only the owner may upload, so it is news to nobody else (Иван, 24.12.2026).
             if ($input->getOption('owners') && ($user->getAccount() === null || $user->getRole() !== TelegramUser::ROLE_OWNER)) {
+                continue;
+            }
+
+            // People the accountant linked but never gave a role: the one group the «хто ви» ask is for.
+            if ($input->getOption('no-role') && ($user->getAccount() === null || $user->getRole() !== null)) {
                 continue;
             }
 
