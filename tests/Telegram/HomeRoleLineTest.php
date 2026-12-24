@@ -20,8 +20,10 @@ class HomeRoleLineTest extends TestCase
     {
         $line = StartCommand::renderWho(true, null);
 
-        $this->assertStringContainsString('Ви — <b>мешканець</b>', $line);
-        $this->assertStringContainsString('бухгалтер Аліна', $line);
+        $this->assertStringContainsString('Ваш статус ще не визначено', $line);
+        $this->assertStringContainsString('https://t.me/+380936583202', $line);
+        $this->assertStringContainsString('<b>власник</b>, <b>орендар</b> чи <b>член сім\'ї</b>', $line);
+        $this->assertStringContainsString('https://t.me/shubaivan', $line);
     }
 
     public function testSomebodyUnlinkedIsNotConfirmedWhateverTheRole(): void
