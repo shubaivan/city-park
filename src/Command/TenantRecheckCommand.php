@@ -28,6 +28,7 @@ class TenantRecheckCommand extends Command
     protected function configure(): void
     {
         $this
+            ->addOption('exclude', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Telegram id to leave out, repeatable')
             ->addOption('admin', null, InputOption::VALUE_REQUIRED, 'Panel login the requests are credited to', 'main_admin')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Count and list, send nothing');
     }
@@ -37,8 +38,15 @@ class TenantRecheckCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $ask = [];
         $noOwner = [];
+        $exclude = array_map('strval', (array)$input->getOption('exclude'));
 
         foreach ($this->tenants->uncheckedTenants() as $tenant) {
+            if (in_array((string)$tenant->getTelegramId(), $exclude, true)) {
+                $io->writeln(sprintf('  ✕ виключено: %s — %s', $tenant->getAccount()->getPlaceLabel(), strip_tags(TenantConfirmation::who($tenant))));
+
+                continue;
+            }
+
             $owners = $this->tenants->owners($tenant->getAccount());
             $owners === [] ? $noOwner[] = $tenant : $ask[] = [$tenant, $owners];
         }
