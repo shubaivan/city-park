@@ -38,4 +38,13 @@ class HomeRoleLineTest extends TestCase
         $this->assertStringContainsString('Очікує підтвердження власника', $line);
         $this->assertStringContainsString('буд. 19, кв. 17', $line);
     }
+
+    public function testAPendingFamilyMemberIsToldTheyWaitForTheOwner(): void
+    {
+        $line = StartCommand::renderWho(false, null, 'буд. 19, кв. 17', true);
+
+        $this->assertStringContainsString('Очікує підтвердження власника', $line);
+        $this->assertStringContainsString('член родини власника', $line);
+        $this->assertStringNotContainsString('орендуєте', $line);
+    }
 }

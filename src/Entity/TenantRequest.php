@@ -14,6 +14,9 @@ use Doctrine\ORM\Mapping as ORM;
  *
  * `recheck` is the same question about a tenant the accountant linked earlier: «Ні» takes
  * them off, silence does not (they were checked once already).
+ *
+ * The `family*` kinds are the same two questions about a member of the owner's family; on
+ * «Так» a new one is linked with the role «Член сім'ї» instead of «Орендар».
  */
 #[ORM\Entity(repositoryClass: TenantRequestRepository::class)]
 #[ORM\Table(name: 'tenant_request')]
@@ -23,6 +26,8 @@ class TenantRequest
 {
     public const KIND_NEW = 'new';
     public const KIND_RECHECK = 'recheck';
+    public const KIND_FAMILY = 'family';
+    public const KIND_FAMILY_RECHECK = 'family_recheck';
 
     public const PENDING = 'pending';
     public const CONFIRMED = 'confirmed';
@@ -105,7 +110,18 @@ class TenantRequest
 
     public function isRecheck(): bool
     {
-        return $this->kind === self::KIND_RECHECK;
+        return in_array($this->kind, [self::KIND_RECHECK, self::KIND_FAMILY_RECHECK], true);
+    }
+
+    public function isFamily(): bool
+    {
+        return in_array($this->kind, [self::KIND_FAMILY, self::KIND_FAMILY_RECHECK], true);
+    }
+
+    /** The role a «Так» gives (or confirms). */
+    public function getRole(): string
+    {
+        return $this->isFamily() ? TelegramUser::ROLE_FAMILY : TelegramUser::ROLE_TENANT;
     }
 
     public function getStatus(): string

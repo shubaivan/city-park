@@ -128,17 +128,18 @@ class StartCommand extends Command
         $pending = null;
 
         try {
-            $pending = $user !== null && !$account instanceof Account ? $users->pendingTenantPlace($user) : null;
+            $pending = $user !== null && !$account instanceof Account ? $users->pendingRequest($user) : null;
         } catch (\Throwable) {
         }
 
-        return self::renderWho($account instanceof Account, $user?->getRole(), $pending);
+        return self::renderWho($account instanceof Account, $user?->getRole(), $pending?->getAccount()->getPlaceLabel(), (bool)$pending?->isFamily());
     }
 
-    public static function renderWho(bool $linked, ?string $role, ?string $pendingPlace = null): string
+    public static function renderWho(bool $linked, ?string $role, ?string $pendingPlace = null, bool $pendingFamily = false): string
     {
         if (!$linked && $pendingPlace !== null) {
-            return '👋 Добрий день! ⏳ <b>Очікує підтвердження власника</b>: ви вказали, що орендуєте <b>'
+            return '👋 Добрий день! ⏳ <b>Очікує підтвердження власника</b>: ви вказали, що '
+                . ($pendingFamily ? 'ви член родини власника <b>' : 'орендуєте <b>')
                 . self::esc($pendingPlace) . "</b>. Щойно власник підтвердить у боті, вам відкриються всі можливості мешканця.\n\n";
         }
 

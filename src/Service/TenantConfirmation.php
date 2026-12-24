@@ -26,6 +26,8 @@ use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
  * - **recheck**: a tenant linked before this existed. «Так» confirms, «Ні» unlinks, silence
  *   changes nothing and is listed for Ivan.
  * - An object with no owner in the bot: nobody is asked, Ivan is told, the request waits.
+ * - **family** (same day): the same two questions about a member of the owner's family —
+ *   «Так» links a new one as «Член сім'ї»; «Ні» and silence work exactly as above.
  */
 class TenantConfirmation
 {
@@ -37,6 +39,9 @@ class TenantConfirmation
     public const ALREADY_LINKED = 'already_linked';
     public const ALREADY_PENDING = 'already_pending';
     public const IS_OWNER = 'is_owner';
+    public const NOT_LINKED = 'not_linked';
+    public const WRONG_ROLE = 'wrong_role';
+    public const ALREADY_ASKED = 'already_asked';
 
     public function __construct(
         private EntityManagerInterface $em,
@@ -72,7 +77,7 @@ class TenantConfirmation
         };
     }
 
-    public function propose(Nutgram $bot, TelegramUser $person, Account $account, string $admin): string
+    public function propose(Nutgram $bot, TelegramUser $person, Account $account, string $admin, string $role = TelegramUser::ROLE_TENANT): string
     {
         $problem = $this->problem($person, $account);
 
@@ -80,10 +85,11 @@ class TenantConfirmation
             return $problem;
         }
 
-        $request = new TenantRequest($person, $account, TenantRequest::KIND_NEW, $admin);
+        $kind = $role === TelegramUser::ROLE_FAMILY ? TenantRequest::KIND_FAMILY : TenantRequest::KIND_NEW;
+        $request = new TenantRequest($person, $account, $kind, $admin);
         $this->em->persist($request);
         $this->em->flush();
-        $this->record($request, $admin, 'запит на підтвердження орендаря');
+        $this->record($request, $admin, 'запит на підтвердження ' . self::whom($request));
 
         return $this->ask($bot, $request);
     }
@@ -97,22 +103,37 @@ class TenantConfirmation
         ));
     }
 
-    public function recheck(Nutgram $bot, TelegramUser $tenant, string $admin): string
+    /** Why a linked person cannot be rechecked, or null: only tenants and family, and only once. */
+    public function recheckProblem(TelegramUser $person): ?string
     {
-        $account = $tenant->getAccount();
+        return match (true) {
+            $person->getAccount() === null => self::NOT_LINKED,
+            !in_array($person->getRole(), [TelegramUser::ROLE_TENANT, TelegramUser::ROLE_FAMILY], true) => self::WRONG_ROLE,
+            $this->requests->pendingFor($person) !== null => self::ALREADY_PENDING,
+            $this->requests->wasRechecked($person) => self::ALREADY_ASKED,
+            default => null,
+        };
+    }
 
-        if ($account === null || $tenant->getRole() !== TelegramUser::ROLE_TENANT) {
-            return self::ALREADY_LINKED;
+    public function recheck(Nutgram $bot, TelegramUser $person, string $admin): string
+    {
+        $problem = $this->recheckProblem($person);
+
+        if ($problem !== null) {
+            return $problem;
         }
+
+        $account = $person->getAccount();
 
         if ($this->owners($account) === []) {
             return self::NO_OWNER;
         }
 
-        $request = new TenantRequest($tenant, $account, TenantRequest::KIND_RECHECK, $admin);
+        $kind = $person->getRole() === TelegramUser::ROLE_FAMILY ? TenantRequest::KIND_FAMILY_RECHECK : TenantRequest::KIND_RECHECK;
+        $request = new TenantRequest($person, $account, $kind, $admin);
         $this->em->persist($request);
         $this->em->flush();
-        $this->record($request, $admin, 'перевірка орендаря власником');
+        $this->record($request, $admin, 'перевірка ' . self::whom($request) . ' власником');
 
         return $this->ask($bot, $request);
     }
@@ -123,7 +144,8 @@ class TenantConfirmation
 
         if ($owners === []) {
             $this->tellIvan($bot, sprintf(
-                '🏠 Орендар чекає підтвердження, але в боті немає власника обʼєкта %s: %s. Запит лишається відкритим.',
+                '%s чекає підтвердження, але в боті немає власника обʼєкта %s: %s. Запит лишається відкритим.',
+                $request->isFamily() ? '👪 Член родини' : '🏠 Орендар',
                 $request->getAccount()->getPlaceLabel(),
                 self::who($request->getPerson()),
             ));
@@ -149,7 +171,9 @@ class TenantConfirmation
 
         if (!$request->isRecheck()) {
             $this->tell($bot, $request->getPerson(), sprintf(
-                '⏳ Ми надіслали власнику <b>%s</b> запит підтвердити, що ви орендуєте цей обʼєкт. Щойно він відповість, бот вам напише.',
+                $request->isFamily()
+                    ? '⏳ Ми надіслали власнику <b>%s</b> запит підтвердити, що ви член його родини. Щойно власник відповість, бот вам напише.'
+                    : '⏳ Ми надіслали власнику <b>%s</b> запит підтвердити, що ви орендуєте цей обʼєкт. Щойно він відповість, бот вам напише.',
                 self::esc($request->getAccount()->getPlaceLabel()),
             ));
         }
@@ -161,15 +185,27 @@ class TenantConfirmation
     {
         $place = self::esc($request->getAccount()->getPlaceLabel());
 
+        if ($request->isFamily()) {
+            return $request->isRecheck()
+                ? sprintf("👪 <b>Підтвердіть члена родини</b>\n\n%s вказаний(а) в боті як член вашої родини в обʼєкті <b>%s</b>. Підтверджуєте?", self::who($request->getPerson(), true), $place)
+                : sprintf("👪 <b>Підтвердіть члена родини</b>\n\n%s просить додати його/її як члена вашої родини до <b>%s</b>. Підтверджуєте?", self::who($request->getPerson(), true), $place);
+        }
+
         return $request->isRecheck()
             ? sprintf("🏠 <b>Підтвердіть орендаря</b>\n\n%s вказаний(а) в боті як орендар вашого обʼєкта <b>%s</b>. Підтверджуєте, що ця людина зараз його орендує?", self::who($request->getPerson()), $place)
             : sprintf("🏠 <b>Підтвердіть орендаря</b>\n\n%s вказав(ла), що орендує ваш обʼєкт <b>%s</b>. Підтверджуєте?", self::who($request->getPerson()), $place);
     }
 
-    /** «Поліна (+380 ** *** 37 59)» — the registry ПІБ when we have it, the number masked. */
-    public static function who(TelegramUser $person): string
+    /** «Поліна (+380 ** *** 37 59)» — the registry ПІБ when we have it, the number masked; @username on request. */
+    public static function who(TelegramUser $person, bool $withUsername = false): string
     {
         $name = self::esc($person->getFullName() ?? $person->getDisplayName());
+        $username = ltrim((string)$person->getUsername(), '@');
+
+        if ($withUsername && $username !== '') {
+            $name .= ' @' . self::esc($username);
+        }
+
         $digits = preg_replace('/\D/', '', (string)$person->getPhoneNumber()) ?? '';
 
         return strlen($digits) >= 4
@@ -200,34 +236,41 @@ class TenantConfirmation
                     return 'Ця людина вже привʼязана до іншого обʼєкта — запит не застосовано.';
                 }
 
-                $person->setAccount($request->getAccount())->setRole(TelegramUser::ROLE_TENANT);
+                $person->setAccount($request->getAccount())->setRole($request->getRole());
             }
 
             $request->decide(TenantRequest::CONFIRMED, $owner);
             $this->em->flush();
-            $this->record($request, $actor, 'власник підтвердив орендаря');
+            $this->record($request, $actor, 'власник підтвердив ' . self::whom($request));
 
             if (!$request->isRecheck()) {
                 $link = $this->invites?->personalLink($bot, $person);
-                $this->tell($bot, $person, sprintf('✅ Власник підтвердив, що ви орендуєте <b>%s</b>. Тепер вам відкриті можливості мешканця ЖК — натисніть /start.', self::esc($place))
-                    . ($link !== null ? "\n\nВхід до чату мешканців: <a href=\"" . self::esc($link) . '">приєднатися</a>' : ''));
+                $this->tell($bot, $person, sprintf(
+                    $request->isFamily()
+                        ? '✅ Власник підтвердив вас як члена родини в <b>%s</b>. Тепер вам відкриті можливості мешканця ЖК — натисніть /start.'
+                        : '✅ Власник підтвердив, що ви орендуєте <b>%s</b>. Тепер вам відкриті можливості мешканця ЖК — натисніть /start.',
+                    self::esc($place),
+                ) . ($link !== null ? "\n\nВхід до чату мешканців: <a href=\"" . self::esc($link) . '">приєднатися</a>' : ''));
             }
 
-            return '✅ Дякуємо, орендаря підтверджено.';
+            return $request->isFamily() ? '✅ Дякуємо, члена родини підтверджено.' : '✅ Дякуємо, орендаря підтверджено.';
         }
 
         $request->decide(TenantRequest::REJECTED, $owner);
         $this->em->flush();
-        $this->record($request, $actor, 'власник не підтвердив орендаря');
+        $this->record($request, $actor, 'власник не підтвердив ' . self::whom($request));
+        $what = $request->isFamily()
+            ? sprintf('Власник не підтвердив вас як члена родини в <b>%s</b>', self::esc($place))
+            : sprintf('Власник не підтвердив, що ви орендуєте <b>%s</b>', self::esc($place));
 
         if ($request->isRecheck()) {
-            $kicked = $person->getAccount() !== null && $this->unlink->unlink($bot, $person, 'власник не підтвердив оренду');
+            $kicked = $person->getAccount() !== null && $this->unlink->unlink($bot, $person, $request->isFamily() ? 'власник не підтвердив члена родини' : 'власник не підтвердив оренду');
 
             if (!$kicked) {
-                $this->tell($bot, $person, sprintf('ℹ️ Власник не підтвердив, що ви орендуєте <b>%s</b>, тому вас відвʼязано. Якщо це помилка — %s.', self::esc($place), OsbbContacts::VERIFY));
+                $this->tell($bot, $person, sprintf('ℹ️ %s, тому вас відвʼязано. Якщо це помилка — %s.', $what, OsbbContacts::VERIFY));
             }
         } else {
-            $this->tell($bot, $person, sprintf('❌ Власник не підтвердив, що ви орендуєте <b>%s</b>. Якщо це помилка — %s.', self::esc($place), OsbbContacts::VERIFY));
+            $this->tell($bot, $person, sprintf('❌ %s. Якщо це помилка — %s.', $what, OsbbContacts::VERIFY));
         }
 
         return '❌ Зрозуміло, запит відхилено.';
@@ -237,22 +280,24 @@ class TenantConfirmation
     public function expire(Nutgram $bot, ?\DateTimeInterface $now = null): array
     {
         $before = \DateTime::createFromInterface($now ?? TenantRequest::now())->modify('-' . self::TIMEOUT_HOURS . ' hours');
-        $expired = $this->requests->askedBefore(TenantRequest::KIND_NEW, $before);
+        $expired = $this->requests->askedBefore([TenantRequest::KIND_NEW, TenantRequest::KIND_FAMILY], $before);
 
         foreach ($expired as $request) {
             $request->decide(TenantRequest::EXPIRED, null);
             $this->em->flush();
             $this->record($request, 'bot', 'власник не відповів за добу — запит знято');
             $place = $request->getAccount()->getPlaceLabel();
-            $this->tell($bot, $request->getPerson(), sprintf('⌛ Власник не підтвердив оренду <b>%s</b> протягом доби — запит знято. Якщо ви орендуєте цей обʼєкт — %s.', self::esc($place), OsbbContacts::VERIFY));
-            $this->tellIvan($bot, sprintf('⌛ Власник %s не відповів за добу — запит орендаря знято: %s.', $place, self::who($request->getPerson())));
+            $this->tell($bot, $request->getPerson(), $request->isFamily()
+                ? sprintf('⌛ Власник не підтвердив вас як члена родини в <b>%s</b> протягом доби — запит знято. Якщо ви член родини власника — %s.', self::esc($place), OsbbContacts::VERIFY)
+                : sprintf('⌛ Власник не підтвердив оренду <b>%s</b> протягом доби — запит знято. Якщо ви орендуєте цей обʼєкт — %s.', self::esc($place), OsbbContacts::VERIFY));
+            $this->tellIvan($bot, sprintf('⌛ Власник %s не відповів за добу — запит %s знято: %s.', $place, self::whom($request), self::who($request->getPerson())));
         }
 
-        $unanswered = $this->requests->askedBefore(TenantRequest::KIND_RECHECK, $before);
+        $unanswered = $this->requests->askedBefore([TenantRequest::KIND_RECHECK, TenantRequest::KIND_FAMILY_RECHECK], $before);
 
         if ($unanswered !== []) {
-            $lines = array_map(static fn (TenantRequest $r): string => '• ' . $r->getAccount()->getPlaceLabel() . ' — ' . self::who($r->getPerson()), $unanswered);
-            $this->tellIvan($bot, "🏠 Власники не відповіли за добу про цих орендарів (лишаються привʼязаними):\n" . implode("\n", $lines));
+            $lines = array_map(static fn (TenantRequest $r): string => '• ' . $r->getAccount()->getPlaceLabel() . ' — ' . self::who($r->getPerson()) . ($r->isFamily() ? ' (член родини)' : ' (орендар)'), $unanswered);
+            $this->tellIvan($bot, "🏠 Власники не відповіли за добу про цих людей (лишаються привʼязаними):\n" . implode("\n", $lines));
 
             foreach ($unanswered as $request) {
                 $request->markReported();
@@ -262,6 +307,12 @@ class TenantConfirmation
         }
 
         return ['expired' => count($expired), 'unanswered' => count($unanswered)];
+    }
+
+    /** «орендаря» / «члена родини» */
+    private static function whom(TenantRequest $request): string
+    {
+        return $request->isFamily() ? 'члена родини' : 'орендаря';
     }
 
     private function record(TenantRequest $request, string $actor, string $what): void

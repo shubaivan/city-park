@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
-/** «🏠 Орендар: запит власнику» on the resident card — the same as `tenant:propose`. */
+/** «🏠 Орендар / член родини: запит власнику» on the resident card — the same as `tenant:propose`. */
 #[IsGranted('ROLE_ADMIN')]
 class AdminTenantController extends AbstractController
 {
@@ -35,7 +35,8 @@ class AdminTenantController extends AbstractController
         } elseif (!$account instanceof Account) {
             $this->addFlash('error', 'Немає такого особового рахунку.');
         } else {
-            $result = $tenants->propose($bot, $person, $account, (string)$this->getUser()?->getUserIdentifier());
+            $role = $request->request->get('role') === TelegramUser::ROLE_FAMILY ? TelegramUser::ROLE_FAMILY : TelegramUser::ROLE_TENANT;
+            $result = $tenants->propose($bot, $person, $account, (string)$this->getUser()?->getUserIdentifier(), $role);
             $this->addFlash($result === TenantConfirmation::PROPOSED || $result === TenantConfirmation::NO_OWNER ? 'notice' : 'error', TenantProposeCommand::explain($result));
         }
 

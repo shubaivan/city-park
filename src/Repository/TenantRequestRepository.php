@@ -20,22 +20,25 @@ class TenantRequestRepository extends ServiceEntityRepository
         return $this->findOneBy(['person' => $person, 'status' => TenantRequest::PENDING]);
     }
 
-    /** Whether this person's tenancy of their current object was ever asked about or confirmed. */
+    /** Whether the owner was ever asked about this person on their current object, whatever the answer. */
     public function wasRechecked(TelegramUser $person): bool
     {
         return $this->createQueryBuilder('r')
             ->select('COUNT(r.id)')
             ->andWhere('r.person = :p')->setParameter('p', $person)
             ->andWhere('r.account = :a')->setParameter('a', $person->getAccount())
-            ->andWhere('r.status IN (:s)')->setParameter('s', [TenantRequest::PENDING, TenantRequest::CONFIRMED])
             ->getQuery()->getSingleScalarResult() > 0;
     }
 
-    /** @return TenantRequest[] pending, asked at or before $before */
-    public function askedBefore(string $kind, \DateTimeInterface $before): array
+    /**
+     * @param string[] $kinds
+     *
+     * @return TenantRequest[] pending, asked at or before $before
+     */
+    public function askedBefore(array $kinds, \DateTimeInterface $before): array
     {
         return $this->createQueryBuilder('r')
-            ->andWhere('r.kind = :k')->setParameter('k', $kind)
+            ->andWhere('r.kind IN (:k)')->setParameter('k', $kinds)
             ->andWhere('r.status = :s')->setParameter('s', TenantRequest::PENDING)
             ->andWhere('r.asked_at IS NOT NULL AND r.asked_at <= :b')->setParameter('b', $before)
             ->andWhere('r.reported_at IS NULL')

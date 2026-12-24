@@ -3,6 +3,7 @@
 namespace App\Command;
 
 use App\Entity\TelegramUser;
+use App\Repository\TelegramUserRepository;
 use App\Service\TenantConfirmation;
 use SergiX44\Nutgram\Nutgram;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -16,11 +17,14 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * One-time: ask the owners about the tenants the accountant linked before owners confirmed
  * them. «Ні» unlinks, silence does not (listed for Ivan by tenant:expire). Objects with no
  * owner in the bot are skipped and listed.
+ *
+ * `--only=<tgId>` asks about that one linked tenant or family member instead — never about
+ * somebody the owner was already asked about.
  */
 #[AsCommand(name: 'tenant:recheck', description: 'Ask owners to confirm the tenants linked before owner confirmation existed')]
 class TenantRecheckCommand extends Command
 {
-    public function __construct(private TenantConfirmation $tenants, private Nutgram $bot)
+    public function __construct(private TenantConfirmation $tenants, private Nutgram $bot, private ?TelegramUserRepository $users = null)
     {
         parent::__construct();
     }
@@ -28,6 +32,7 @@ class TenantRecheckCommand extends Command
     protected function configure(): void
     {
         $this
+            ->addOption('only', null, InputOption::VALUE_REQUIRED, 'Telegram id of one linked tenant or family member to ask about')
             ->addOption('exclude', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Telegram id to leave out, repeatable')
             ->addOption('admin', null, InputOption::VALUE_REQUIRED, 'Panel login the requests are credited to', 'main_admin')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Count and list, send nothing');
@@ -36,6 +41,11 @@ class TenantRecheckCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
+
+        if ($input->getOption('only') !== null) {
+            return $this->only($io, (string)$input->getOption('only'), (string)$input->getOption('admin'), (bool)$input->getOption('dry-run'));
+        }
+
         $ask = [];
         $noOwner = [];
         $exclude = array_map('strval', (array)$input->getOption('exclude'));
@@ -71,6 +81,48 @@ class TenantRecheckCommand extends Command
         }
 
         $io->success(sprintf('Запити надіслано про %d орендарів.', count($ask)));
+
+        return Command::SUCCESS;
+    }
+
+    private function only(SymfonyStyle $io, string $telegramId, string $admin, bool $dryRun): int
+    {
+        $person = $this->users?->findOneBy(['telegram_id' => $telegramId]);
+
+        if (!$person instanceof TelegramUser) {
+            $io->error('Немає такого мешканця.');
+
+            return Command::FAILURE;
+        }
+
+        $problem = $this->tenants->recheckProblem($person);
+
+        if ($problem !== null) {
+            $io->error(TenantProposeCommand::explain($problem));
+
+            return Command::FAILURE;
+        }
+
+        $owners = $this->tenants->owners($person->getAccount());
+        $io->writeln(sprintf(
+            '  ✉ %s — %s (%s) → власники: %s',
+            $person->getAccount()->getPlaceLabel(),
+            strip_tags(TenantConfirmation::who($person)),
+            $person->getRole() === TelegramUser::ROLE_FAMILY ? 'член родини' : 'орендар',
+            $owners === [] ? 'немає в боті — не питаємо' : implode(', ', array_map(static fn (TelegramUser $u) => '#' . $u->getId() . ' ' . $u->getDisplayName(), $owners)),
+        ));
+
+        if ($owners === []) {
+            return Command::FAILURE;
+        }
+
+        if ($dryRun) {
+            $io->writeln('[dry run] нічого не надіслано');
+
+            return Command::SUCCESS;
+        }
+
+        $io->writeln(TenantProposeCommand::explain($this->tenants->recheck($this->bot, $person, $admin)));
 
         return Command::SUCCESS;
     }

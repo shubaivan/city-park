@@ -32,6 +32,8 @@ class TenantConfirmationTest extends TestCase
     private array $expiredNew = [];
     private array $unansweredRecheck = [];
     private int $unlinks = 0;
+    /** @var int[] people the owner was already asked about */
+    private array $askedBefore = [];
     private Account $flat;
 
     protected function setUp(): void
@@ -67,7 +69,9 @@ class TenantConfirmationTest extends TestCase
 
         $requests = $this->createMock(TenantRequestRepository::class);
         $requests->method('find')->willReturnCallback(fn () => $this->stored);
-        $requests->method('askedBefore')->willReturnCallback(fn (string $kind) => $kind === TenantRequest::KIND_NEW ? $this->expiredNew : $this->unansweredRecheck);
+        $requests->method('askedBefore')->willReturnCallback(fn (array $kinds) => in_array(TenantRequest::KIND_NEW, $kinds, true) ? $this->expiredNew : $this->unansweredRecheck);
+        $requests->method('pendingFor')->willReturnCallback(fn (TelegramUser $p) => $this->stored?->isPending() && $this->stored->getPerson() === $p ? $this->stored : null);
+        $requests->method('wasRechecked')->willReturnCallback(fn (TelegramUser $p) => in_array($p->getId(), $this->askedBefore, true));
 
         $users = $this->createMock(TelegramUserRepository::class);
         $users->method('linkedTo')->willReturnCallback(fn () => $this->owners);
@@ -233,5 +237,101 @@ class TenantConfirmationTest extends TestCase
 
         $this->assertSame(TenantConfirmation::NO_OWNER, $this->service()->recheck($this->bot(), $this->person(2, TelegramUser::ROLE_TENANT, $this->flat), 'main_admin'));
         $this->assertNull($this->stored);
+    }
+
+    public function testAFamilyMemberIsProposedWithTheFamilyQuestion(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $this->owners = [$owner];
+        $member = $this->person(2)->setUsername('olena');
+
+        $this->assertSame(TenantConfirmation::PROPOSED, $this->service()->propose($this->bot(), $member, $this->flat, 'main_admin', TelegramUser::ROLE_FAMILY));
+        $this->assertSame(TenantRequest::KIND_FAMILY, $this->stored->getKind());
+        $this->assertNull($member->getAccount());
+        $this->assertStringContainsString('просить додати його/її як члена вашої родини', $this->sent[1][0]);
+        $this->assertStringContainsString('@olena', $this->sent[1][0]);
+        $this->assertStringContainsString('член його родини', $this->sent[2][0]);
+    }
+
+    public function testFamilyYesLinksThemAsFamilyWithAChatLink(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $this->owners = [$owner];
+        $member = $this->person(2);
+        $service = $this->service();
+        $service->propose($this->bot(), $member, $this->flat, 'main_admin', TelegramUser::ROLE_FAMILY);
+
+        $answer = $service->decide($this->bot(), 5, $owner, true);
+
+        $this->assertSame($this->flat, $member->getAccount());
+        $this->assertSame(TelegramUser::ROLE_FAMILY, $member->getRole());
+        $this->assertStringContainsString('члена родини', $answer);
+        $this->assertStringContainsString('як члена родини', end($this->sent[2]));
+        $this->assertStringContainsString('https://t.me/+invite', end($this->sent[2]));
+    }
+
+    public function testFamilyNoLeavesThemUnlinkedAndPointsToIvan(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $this->owners = [$owner];
+        $member = $this->person(2);
+        $service = $this->service();
+        $service->propose($this->bot(), $member, $this->flat, 'main_admin', TelegramUser::ROLE_FAMILY);
+
+        $service->decide($this->bot(), 5, $owner, false);
+
+        $this->assertNull($member->getAccount());
+        $this->assertSame(TenantRequest::REJECTED, $this->stored->getStatus());
+        $this->assertStringContainsString('не підтвердив вас як члена родини', end($this->sent[2]));
+        $this->assertStringContainsString('shubaivan', end($this->sent[2]));
+    }
+
+    public function testAFamilyRequestExpiresLikeATenantOne(): void
+    {
+        $member = $this->person(2);
+        $request = (new TenantRequest($member, $this->flat, TenantRequest::KIND_FAMILY, 'main_admin'))->markAsked();
+        $this->expiredNew = [$request];
+
+        $this->assertSame(['expired' => 1, 'unanswered' => 0], $this->service()->expire($this->bot()));
+        $this->assertSame(TenantRequest::EXPIRED, $request->getStatus());
+        $this->assertStringContainsString('як члена родини', $this->sent[2][0]);
+        $this->assertStringContainsString('члена родини знято', $this->sent[self::IVAN_CHAT][0]);
+    }
+
+    public function testALinkedFamilyMemberCanBeRecheckedAndNoUnlinksThem(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $this->owners = [$owner];
+        $member = $this->person(2, TelegramUser::ROLE_FAMILY, $this->flat);
+        $service = $this->service();
+
+        $this->assertSame(TenantConfirmation::PROPOSED, $service->recheck($this->bot(), $member, 'main_admin'));
+        $this->assertSame(TenantRequest::KIND_FAMILY_RECHECK, $this->stored->getKind());
+        $this->assertStringContainsString('член вашої родини', $this->sent[1][0]);
+        $this->assertArrayNotHasKey(2, $this->sent);
+
+        $service->decide($this->bot(), 5, $owner, false);
+
+        $this->assertSame(1, $this->unlinks);
+        $this->assertNull($member->getAccount());
+    }
+
+    public function testNobodyIsAskedAboutTwice(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $this->owners = [$owner];
+        $member = $this->person(2, TelegramUser::ROLE_FAMILY, $this->flat);
+        $service = $this->service();
+        $service->recheck($this->bot(), $member, 'main_admin');
+        $first = $this->stored;
+
+        $this->assertSame(TenantConfirmation::ALREADY_PENDING, $service->recheck($this->bot(), $member, 'main_admin'));
+
+        $this->askedBefore = [3];
+        $this->assertSame(TenantConfirmation::ALREADY_ASKED, $service->recheck($this->bot(), $this->person(3, TelegramUser::ROLE_TENANT, $this->flat), 'main_admin'));
+        $this->assertSame(TenantConfirmation::WRONG_ROLE, $service->recheck($this->bot(), $this->person(4, TelegramUser::ROLE_OWNER, $this->flat), 'main_admin'));
+        $this->assertSame(TenantConfirmation::NOT_LINKED, $service->recheck($this->bot(), $this->person(6, TelegramUser::ROLE_FAMILY), 'main_admin'));
+        $this->assertSame($first, $this->stored);
+        $this->assertCount(1, $this->sent[1]);
     }
 }

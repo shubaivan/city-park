@@ -7,6 +7,7 @@ use App\Entity\TelegramUser;
 use App\Repository\ExpectedResidentRepository;
 use App\Repository\TelegramUserRepository;
 use App\Repository\TenantRequestRepository;
+use App\Entity\TenantRequest;
 use Doctrine\ORM\EntityManagerInterface;
 
 class TelegramUserService
@@ -20,12 +21,10 @@ class TelegramUserService
         private ?TenantRequestRepository $tenantRequests = null,
     ) {}
 
-    /** The object a pending tenant is waiting on, or null (TenantConfirmation). */
-    public function pendingTenantPlace(TelegramUser $user): ?string
+    /** The request an unlinked tenant or family member is waiting on, or null (TenantConfirmation). */
+    public function pendingRequest(TelegramUser $user): ?TenantRequest
     {
-        $request = $user->getAccount() === null ? $this->tenantRequests?->pendingFor($user) : null;
-
-        return $request?->getAccount()->getPlaceLabel();
+        return $user->getAccount() === null ? $this->tenantRequests?->pendingFor($user) : null;
     }
 
     public function initUser(array $from)
