@@ -29,16 +29,17 @@ class TenantExpireCommand extends Command
         $dryRun = (bool)$input->getOption('dry-run');
         $result = $this->tenants->expire($this->bot, null, $dryRun);
 
-        if ($dryRun || $result['expired'] + $result['unanswered'] > 0) {
+        if ($dryRun || $result['expired'] + $result['unanswered'] + $result['unlinked'] > 0) {
             $until = $this->tenants->noExpiryBefore();
             $output->writeln(sprintf(
-                '[%s]%s знято: %d, відкладено до %s: %d, без відповіді (перевірка): %d',
+                '[%s]%s знято: %d, відкладено до %s: %d, без відповіді (перевірка): %d, відвʼязано (перевірка): %d',
                 date('Y-m-d H:i'),
                 $dryRun ? ' [dry run]' : '',
                 $result['expired'],
                 $until?->format('Y-m-d H:i') ?? '—',
                 $result['held'],
                 $result['unanswered'],
+                $result['unlinked'],
             ));
         }
 

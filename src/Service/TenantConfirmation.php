@@ -235,8 +235,12 @@ class TenantConfirmation
         $place = $request->getAccount()->getPlaceLabel();
         $actor = 'bot:' . $owner->getTelegramId();
 
+        // Linked early (holidays, 24.12.2026): the person already has the rights on this object
+        // and the owner's answer only confirms or takes them back.
+        $provisional = !$request->isRecheck() && self::linkedHere($request);
+
         if ($yes) {
-            if (!$request->isRecheck()) {
+            if (!$request->isRecheck() && !$provisional) {
                 if ($person->getAccount() !== null) {
                     return 'Ця людина вже привʼязана до іншого обʼєкта — запит не застосовано.';
                 }
@@ -248,7 +252,12 @@ class TenantConfirmation
             $this->em->flush();
             $this->record($request, $actor, 'власник підтвердив ' . self::whom($request));
 
-            if (!$request->isRecheck()) {
+            if ($provisional) {
+                $this->tell($bot, $person, sprintf(
+                    $request->isFamily() ? '✅ Власник підтвердив вас як члена родини в <b>%s</b>.' : '✅ Власник підтвердив, що ви орендуєте <b>%s</b>.',
+                    self::esc($place),
+                ));
+            } elseif (!$request->isRecheck()) {
                 $link = $this->invites?->personalLink($bot, $person);
                 $this->tell($bot, $person, sprintf(
                     $request->isFamily()
@@ -264,16 +273,10 @@ class TenantConfirmation
         $request->decide(TenantRequest::REJECTED, $owner);
         $this->em->flush();
         $this->record($request, $actor, 'власник не підтвердив ' . self::whom($request));
-        $what = $request->isFamily()
-            ? sprintf('Власник не підтвердив вас як члена родини в <b>%s</b>', self::esc($place))
-            : sprintf('Власник не підтвердив, що ви орендуєте <b>%s</b>', self::esc($place));
+        $what = self::notConfirmed($request);
 
-        if ($request->isRecheck()) {
-            $kicked = $person->getAccount() !== null && $this->unlink->unlink($bot, $person, $request->isFamily() ? 'власник не підтвердив члена родини' : 'власник не підтвердив оренду');
-
-            if (!$kicked) {
-                $this->tell($bot, $person, sprintf('ℹ️ %s, тому вас відвʼязано. Якщо це помилка — %s.', $what, OsbbContacts::VERIFY));
-            }
+        if ($request->isRecheck() || $provisional) {
+            $this->unlinkFor($bot, $request, $what);
         } else {
             $this->tell($bot, $person, sprintf('❌ %s. Якщо це помилка — %s.', $what, OsbbContacts::VERIFY));
             $this->forgetDocuments($person, 'власник не підтвердив');
@@ -321,7 +324,21 @@ class TenantConfirmation
         return sprintf('%d %s %s', (int)$last->format('j'), self::MONTHS[(int)$last->format('n') - 1], $last->format('Y'));
     }
 
-    /** @return array{expired: int, unanswered: int, held: int} */
+    /** Whether the hold date is set and already behind us: from then on silence costs the rights. */
+    public function holdIsOver(?\DateTimeInterface $now = null): bool
+    {
+        return $this->noExpiryBefore() !== null && !$this->isHeld($now);
+    }
+
+    /**
+     * - new / family: expire after 24 h of silence (not during the hold); a person linked early
+     *   to that object is unlinked.
+     * - recheck: during the hold (or with no hold set) listed for Ivan once; once the hold date
+     *   is over, unlinked — the owner did not confirm by then (Ivan, 24.12.2026).
+     * - In the first hour after the hold date Ivan gets the tenants nobody could be asked about.
+     *
+     * @return array{expired: int, unanswered: int, held: int, unlinked: int}
+     */
     public function expire(Nutgram $bot, ?\DateTimeInterface $now = null, bool $dryRun = false): array
     {
         $before = \DateTime::createFromInterface($now ?? TenantRequest::now())->modify('-' . self::TIMEOUT_HOURS . ' hours');
@@ -333,10 +350,34 @@ class TenantConfirmation
             $expired = [];
         }
 
-        $unanswered = $this->requests->askedBefore([TenantRequest::KIND_RECHECK, TenantRequest::KIND_FAMILY_RECHECK], $before);
+        $recheckKinds = [TenantRequest::KIND_RECHECK, TenantRequest::KIND_FAMILY_RECHECK];
+        $over = $this->holdIsOver($now);
+        $unanswered = $over ? [] : $this->requests->askedBefore($recheckKinds, $before);
+        $dropped = $over ? $this->requests->askedBefore($recheckKinds, $before, false) : [];
 
         if ($dryRun) {
-            return ['expired' => count($expired), 'unanswered' => count($unanswered), 'held' => $held];
+            return ['expired' => count($expired), 'unanswered' => count($unanswered), 'held' => $held, 'unlinked' => count($dropped)];
+        }
+
+        foreach ($dropped as $request) {
+            $request->decide(TenantRequest::EXPIRED, null);
+            $this->em->flush();
+            $this->record($request, 'bot', 'власник не підтвердив до ' . $this->noExpiryBefore()->format('d.m.Y') . ' — відвʼязано');
+            $this->unlinkFor($bot, $request, self::notConfirmed($request));
+        }
+
+        if ($dropped !== []) {
+            $lines = array_map(static fn (TenantRequest $r): string => '• ' . $r->getAccount()->getPlaceLabel() . ' — ' . self::who($r->getPerson()) . ($r->isFamily() ? ' (член родини)' : ' (орендар)'), $dropped);
+            $this->tellIvan($bot, "🏠 Власники не підтвердили цих людей — їх відвʼязано:\n" . implode("\n", $lines));
+        }
+
+        if ($over && $this->firstHourAfterHold($now)) {
+            $noOwner = array_filter($this->uncheckedTenants(), fn (TelegramUser $u): bool => $this->owners($u->getAccount()) === []);
+            $left = array_map(static fn (TelegramUser $u): string => '• ' . $u->getAccount()->getPlaceLabel() . ' — ' . self::who($u), $noOwner);
+
+            if ($left !== []) {
+                $this->tellIvan($bot, "🏠 Орендарі без запиту власнику (власника в боті немає) — лишаються привʼязаними:\n" . implode("\n", $left));
+            }
         }
 
         foreach ($expired as $request) {
@@ -344,6 +385,14 @@ class TenantConfirmation
             $this->em->flush();
             $this->record($request, 'bot', 'власник не відповів за добу — запит знято');
             $place = $request->getAccount()->getPlaceLabel();
+
+            if (self::linkedHere($request)) {
+                $this->unlinkFor($bot, $request, self::notConfirmed($request));
+                $this->tellIvan($bot, sprintf('⌛ Власник %s не підтвердив %s — відвʼязано: %s.', $place, self::whom($request), self::who($request->getPerson())));
+
+                continue;
+            }
+
             $this->tell($bot, $request->getPerson(), $request->isFamily()
                 ? sprintf('⌛ Власник не підтвердив вас як члена родини в <b>%s</b> — запит знято. Якщо ви член родини власника — %s.', self::esc($place), OsbbContacts::VERIFY)
                 : sprintf('⌛ Власник не підтвердив оренду <b>%s</b> — запит знято. Якщо ви орендуєте цей обʼєкт — %s.', self::esc($place), OsbbContacts::VERIFY));
@@ -362,7 +411,48 @@ class TenantConfirmation
             $this->em->flush();
         }
 
-        return ['expired' => count($expired), 'unanswered' => count($unanswered), 'held' => $held];
+        return ['expired' => count($expired), 'unanswered' => count($unanswered), 'held' => $held, 'unlinked' => count($dropped)];
+    }
+
+    /** The hourly cron's single run inside [hold date, +1 h). */
+    private function firstHourAfterHold(?\DateTimeInterface $now): bool
+    {
+        $until = $this->noExpiryBefore();
+
+        return $until !== null && ($now ?? TenantRequest::now()) < $until->modify('+1 hour');
+    }
+
+    /** The person is linked to the very object the request is about. */
+    private static function linkedHere(TenantRequest $request): bool
+    {
+        $account = $request->getPerson()->getAccount();
+
+        return $account !== null && $account->getId() === $request->getAccount()->getId();
+    }
+
+    private static function notConfirmed(TenantRequest $request): string
+    {
+        $place = self::esc($request->getAccount()->getPlaceLabel());
+
+        return $request->isFamily()
+            ? sprintf('Власник не підтвердив вас як члена родини в <b>%s</b>', $place)
+            : sprintf('Власник не підтвердив, що ви орендуєте <b>%s</b>', $place);
+    }
+
+    /** Off the object the owner did not confirm (documents go with the unlink). */
+    private function unlinkFor(Nutgram $bot, TenantRequest $request, string $what): void
+    {
+        $person = $request->getPerson();
+
+        if (!self::linkedHere($request)) {
+            return;
+        }
+
+        $kicked = $this->unlink->unlink($bot, $person, $request->isFamily() ? 'власник не підтвердив члена родини' : 'власник не підтвердив оренду');
+
+        if (!$kicked) {
+            $this->tell($bot, $person, sprintf('ℹ️ %s, тому вас відвʼязано. Якщо це помилка — %s.', $what, OsbbContacts::VERIFY));
+        }
     }
 
     /** A declined or expired new request leaves the person unlinked: their documents go too. */

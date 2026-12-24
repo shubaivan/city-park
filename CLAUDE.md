@@ -1623,7 +1623,11 @@ person told. No owner in the bot → nobody asked, Ivan told (main_admin chat), 
 `2027-01-21 00:00`, empty = no hold); those requests stay pending and the first run after it drops
 them. While it lasts the person's «⏳» text says «Власник може підтвердити запит до 20 січня 2027
 включно». `tenant:expire --dry-run` reports expired / held / unanswered rechecks and changes nothing.
-Unanswered rechecks are still listed for Ivan (they never unlink anybody).
+Rechecks during the hold are listed for Ivan; **once the hold date is over, an unanswered
+recheck unlinks** (owner did not confirm by 20.01), and in the first hour after it Ivan gets the
+tenants with no owner in the bot (left linked, never asked). **Linked early:** a new/family
+request whose person is already linked to that same object (rights during the holidays) — ✅
+only confirms, ❌ or expiry after the hold unlinks (documents go with it).
 `tenant:recheck [--dry-run]` (one-time): the same question about tenants linked before; ❌
 unlinks, silence only gets listed for Ivan after 24 h; objects without an owner are skipped.
 **Family the same way (24.12.2026):** `tenant:propose <tgId> --account=<особовий> --role=family`

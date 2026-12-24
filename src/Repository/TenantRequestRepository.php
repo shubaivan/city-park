@@ -35,14 +35,18 @@ class TenantRequestRepository extends ServiceEntityRepository
      *
      * @return TenantRequest[] pending, asked at or before $before
      */
-    public function askedBefore(array $kinds, \DateTimeInterface $before): array
+    public function askedBefore(array $kinds, \DateTimeInterface $before, bool $unreportedOnly = true): array
     {
-        return $this->createQueryBuilder('r')
+        $qb = $this->createQueryBuilder('r')
             ->andWhere('r.kind IN (:k)')->setParameter('k', $kinds)
             ->andWhere('r.status = :s')->setParameter('s', TenantRequest::PENDING)
             ->andWhere('r.asked_at IS NOT NULL AND r.asked_at <= :b')->setParameter('b', $before)
-            ->andWhere('r.reported_at IS NULL')
-            ->orderBy('r.id', 'ASC')
-            ->getQuery()->getResult();
+            ->orderBy('r.id', 'ASC');
+
+        if ($unreportedOnly) {
+            $qb->andWhere('r.reported_at IS NULL');
+        }
+
+        return $qb->getQuery()->getResult();
     }
 }
