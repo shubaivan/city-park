@@ -3,7 +3,7 @@
 namespace App\Service;
 
 /**
- * What an extract may be: PDF, JPG or PNG, up to 10 MB.
+ * What an extract may be: PDF, JPG or PNG, up to 12 MB.
  *
  * Checked twice. Before downloading, on what Telegram (or the browser) *says* the file is,
  * so a 40 MB video is refused without being fetched; and after, on the bytes themselves
@@ -12,7 +12,7 @@ namespace App\Service;
  */
 final class PropertyExtractRules
 {
-    public const MAX_BYTES = 10 * 1024 * 1024;
+    public const MAX_BYTES = 12 * 1024 * 1024;
 
     /** mime → extension the stored file gets. */
     public const ALLOWED = [
@@ -23,7 +23,7 @@ final class PropertyExtractRules
 
     private const EXTENSIONS = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png'];
 
-    public const TOO_BIG = '⚠️ Файл завеликий — більше ніж 10 МБ. Надішліть, будь ласка, менший (наприклад, стиснений PDF або фото).';
+    public const TOO_BIG = '⚠️ Файл завеликий — більше ніж 12 МБ. Надішліть, будь ласка, менший (наприклад, стиснений PDF або фото).';
     public const BAD_TYPE = '⚠️ Такий файл не підходить. Надішліть витяг як PDF-файл або фото (JPG, PNG).';
 
     private function __construct()

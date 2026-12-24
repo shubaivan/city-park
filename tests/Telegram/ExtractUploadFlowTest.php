@@ -47,6 +47,8 @@ class ExtractUploadFlowTest extends TestCase
 
     private bool $linked = true;
 
+    private ?string $role = null;
+
     private function bot(?array $message = null, ?string $callback = null): Nutgram
     {
         $bot = $this->createMock(Nutgram::class);
@@ -102,7 +104,7 @@ class ExtractUploadFlowTest extends TestCase
         $object = $this->object();
 
         $users = $this->createMock(TelegramUserService::class);
-        $users->method('getCurrentUser')->willReturn(new TelegramUser());
+        $users->method('getCurrentUser')->willReturnCallback(fn () => (new TelegramUser())->setRole($this->role));
         $users->method('resolveAccount')->willReturnCallback(fn () => $this->linked ? $object : null);
 
         $extracts = $this->createMock(PropertyExtractService::class);
@@ -171,7 +173,7 @@ class ExtractUploadFlowTest extends TestCase
         $this->assertSame([PropertyExtractRules::BAD_TYPE], $this->texts());
     }
 
-    public function testAFileOverTenMegabytesIsRefusedWithoutDownloading(): void
+    public function testAFileOverTheLimitIsRefusedWithoutDownloading(): void
     {
         $bot = $this->bot($this->document('application/pdf', 'scan.pdf', PropertyExtractRules::MAX_BYTES + 1));
         $this->step($this->conversation(), $bot);
@@ -274,6 +276,20 @@ class ExtractUploadFlowTest extends TestCase
 
         $this->assertStringContainsString('/phone', $this->texts()[0]);
         $this->assertStringNotContainsString('Завантажити', json_encode($this->calls['sendMessage'][0]['reply_markup'] ?? null, JSON_UNESCAPED_UNICODE));
+    }
+
+    /** An extract proves ownership: the tenant sees the status, no upload button, and who uploads it. */
+    public function testATenantSeesTheStatusButNoUploadButton(): void
+    {
+        $this->role = TelegramUser::ROLE_TENANT;
+        $conversation = $this->conversation();
+        $menu = (new \ReflectionProperty(ExtractUpload::class, 'menu'))->getValue($conversation);
+
+        $menu($this->bot(callback: ExtractCommand::MENU_CALLBACK));
+
+        $this->assertStringContainsString('❌ Витяг не завантажено', $this->texts()[0]);
+        $this->assertStringContainsString(ExtractCommand::OWNER_UPLOADS, $this->texts()[0]);
+        $this->assertStringNotContainsString('Завантажити:', json_encode($this->calls['sendMessage'][0]['reply_markup'] ?? null, JSON_UNESCAPED_UNICODE));
     }
 
     /** The rest of an album whose first page was kept does not reach the pavilion photo handler. */

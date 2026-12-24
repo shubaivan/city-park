@@ -23,6 +23,7 @@ use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
 class ExtractCommand
 {
     public const MENU_CALLBACK = 'extract:list';
+    public const OWNER_UPLOADS = 'ℹ️ Витяг завантажує власник.';
 
     public function __construct(
         private TelegramUserService $telegramUserService,
@@ -58,12 +59,13 @@ class ExtractCommand
         $uploaded = $this->extracts->forAccounts($objects);
         $markup = InlineKeyboardMarkup::make();
         $lines = [];
+        $uploads = PropertyExtractService::uploadsExtracts($user);
 
         foreach ($objects as $object) {
             $extract = $uploaded[(int)$object->getId()] ?? null;
             $lines[] = self::statusLine($object, $extract);
 
-            if ($extract === null) {
+            if ($extract === null && $uploads) {
                 $markup->addRow(InlineKeyboardButton::make(
                     '📎 Завантажити: ' . $object->getPlaceLabel(),
                     callback_data: ExtractUpload::START_PREFIX . $object->getId(),
@@ -77,7 +79,8 @@ class ExtractCommand
             text: ($notice !== '' ? $notice . "\n\n" : '')
                 . self::intro()
                 . "\n\n" . (count($objects) > 1 ? "Ваші об'єкти:\n" : '')
-                . implode("\n", $lines),
+                . implode("\n", $lines)
+                . ($uploads ? '' : "\n\n" . self::OWNER_UPLOADS),
             parse_mode: ParseMode::HTML,
             reply_markup: $markup,
         );
@@ -88,7 +91,7 @@ class ExtractCommand
         return "📄 <b>Витяг з реєстру</b>\n\n"
             . "<b>За бажанням, не обов'язково.</b> Витяг з Державного реєстру речових прав "
             . "допомагає ОСББ перевірити, що об'єкт справді ваш.\n\n"
-            . "Підходить PDF-файл або фото (JPG, PNG), до 10 МБ. Для кожного об'єкта витяг "
+            . "Підходить PDF-файл або фото (JPG, PNG), до 12 МБ. Для кожного об'єкта витяг "
             . "завантажується <b>один раз</b> — замінити чи видалити його може лише адміністрація ОСББ.\n\n"
             . '<i>Витяг бачить лише адміністрація ОСББ. Сусіди його не бачать.</i>';
     }

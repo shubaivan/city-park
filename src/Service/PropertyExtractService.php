@@ -18,14 +18,15 @@ use Psr\Log\LoggerInterface;
  *
  * - **Only somebody linked to the object.** A resident's objects are the one they are
  *   linked to and, unless they are a tenant, the rest of the owner group — the same reading
- *   as the debt notices and the per-object vote (`OwnerGroupService`). A tenant uploads for
- *   the flat they rent and nothing else.
+ *   as the debt notices and the per-object vote (`OwnerGroupService`).
+ * - **Never a tenant.** An extract proves ownership, so the tenant sees the status of the
+ *   flat they rent but the upload is the owner's (Иван, 24.12.2026).
  * - **Once, from the bot.** An object that already has an extract refuses another from the
  *   bot, whoever uploaded the first one.
  * - **As often as needed, from the panel — and nothing is overwritten.** Every panel upload
  *   is a new version; the newest is the current extract, the older ones stay as history.
  *   Only an explicit delete removes a file.
- * - **PDF, JPG or PNG up to 10 MB**, checked on the bytes (`PropertyExtractRules`).
+ * - **PDF, JPG or PNG up to 12 MB**, checked on the bytes (`PropertyExtractRules`).
  *
  * Every upload and deletion is a «Журнал дій» row.
  */
@@ -68,6 +69,10 @@ class PropertyExtractService
 
     public function mayUpload(?Account $account, ?TelegramUser $user, Account $object): bool
     {
+        if (!self::uploadsExtracts($user)) {
+            return false;
+        }
+
         foreach ($this->objectsFor($account, $user) as $candidate) {
             if ($candidate->getId() !== null && $candidate->getId() === $object->getId()) {
                 return true;
@@ -75,6 +80,11 @@ class PropertyExtractService
         }
 
         return false;
+    }
+
+    public static function uploadsExtracts(?TelegramUser $user): bool
+    {
+        return $user instanceof TelegramUser && $user->owesForTheFlat();
     }
 
     /** The current extract: the newest one. */
@@ -118,9 +128,9 @@ class PropertyExtractService
     }
 
     /** The administrator's upload: always a new version; the previous ones are kept. */
-    public function uploadFromAdmin(Account $object, string $tmpPath, string $originalName, string $adminLogin): string
+    public function uploadFromAdmin(Account $object, string $tmpPath, string $originalName, string $adminLogin, ?string $actor = null): string
     {
-        return $this->store($object, $tmpPath, $originalName, null, $adminLogin);
+        return $this->store($object, $tmpPath, $originalName, null, $adminLogin, $actor);
     }
 
     public function delete(PropertyExtract $extract): void
@@ -150,7 +160,7 @@ class PropertyExtractService
         ]);
     }
 
-    private function store(Account $object, string $tmpPath, string $originalName, ?TelegramUser $user, ?string $adminLogin): string
+    private function store(Account $object, string $tmpPath, string $originalName, ?TelegramUser $user, ?string $adminLogin, ?string $actor = null): string
     {
         $size = is_file($tmpPath) ? (int)filesize($tmpPath) : 0;
 
@@ -203,7 +213,7 @@ class PropertyExtractService
             return self::FAILED;
         }
 
-        $this->journal->record([
+        $this->journal->record(($actor !== null ? ['actor' => $actor] : []) + [
             'summary' => sprintf(
                 '%s: %s «%s» (%s, %s)',
                 $object->getPlaceLabel(),

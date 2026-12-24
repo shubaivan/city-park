@@ -109,7 +109,7 @@ class ExtractUpload extends Conversation
 
         $bot->sendMessage(
             text: sprintf(
-                "📄 Надішліть витяг для <b>%s</b> — PDF-файл або фото (JPG, PNG), до 10 МБ.\n\n"
+                "📄 Надішліть витяг для <b>%s</b> — PDF-файл або фото (JPG, PNG), до 12 МБ.\n\n"
                     . "<b>Завантажити можна лише один раз</b>, тож перевірте, що це витяг саме на цей об'єкт.\n"
                     . '<i>Якщо витяг на кількох сторінках — найкраще одним PDF-файлом.</i>',
                 self::esc($object->getPlaceLabel()),

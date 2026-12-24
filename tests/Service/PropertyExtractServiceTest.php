@@ -22,7 +22,7 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 
 /**
  * «📄 Витяг»: once per object from the bot, only by somebody linked to it, PDF/JPG/PNG up to
- * 10 MB — checked on the bytes, with the file kept outside public/ and every change
+ * 12 MB — checked on the bytes, with the file kept outside public/ and every change
  * journalled. The panel adds versions and never overwrites one.
  */
 class PropertyExtractServiceTest extends TestCase
@@ -181,7 +181,7 @@ class PropertyExtractServiceTest extends TestCase
         $this->assertSame([], $this->storedFiles());
     }
 
-    /** The owner acts for the whole owner group; a tenant only for the flat they rent. */
+    /** The owner acts for the whole owner group; a tenant uploads nothing — an extract proves ownership. */
     public function testTheOwnerGroupIsTheOwnersButNotTheTenants(): void
     {
         $flat = $this->account(1);
@@ -194,7 +194,8 @@ class PropertyExtractServiceTest extends TestCase
 
         $tenant = $this->resident($flat, TelegramUser::ROLE_TENANT);
         $this->assertFalse($service->mayUpload($flat, $tenant, $parking));
-        $this->assertTrue($service->mayUpload($flat, $tenant, $flat));
+        $this->assertFalse($service->mayUpload($flat, $tenant, $flat));
+        $this->assertSame(PropertyExtractService::FORBIDDEN, $service->uploadFromBot($flat, $tenant, $flat, $this->tmp, 'v.pdf'));
         $this->assertSame(PropertyExtractService::FORBIDDEN, $service->uploadFromBot($flat, $tenant, $parking, $this->tmp, 'v.pdf'));
     }
 

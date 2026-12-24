@@ -1580,6 +1580,15 @@ parser the form used, columns found by header («Особовий» / «Площ
 only `area` and only where it differs, archives the file as actor `console`. Pinned by
 `AreaUploadClosedTest`, `AdminDebtUploadGuardTest`, `DebtFileGuardTest`.
 
+**«📄 Витяг» (24.12.2026).** An ownership extract per object, PDF/JPG/PNG up to 12 MB
+(`PropertyExtractRules`), stored outside public/ in `var/uploads/extracts`. A resident uploads
+it once from the bot, for their object and (owners/family) the rest of the owner group; a
+**tenant never uploads** — the extract proves ownership — and sees «Витяг завантажує власник».
+The panel (object and resident card) adds versions and keeps the history. Extracts that
+arrived by Viber/WhatsApp go in with
+`bin/console extract:import-admin <особовий> <file> [--admin=main_admin] [--dry-run]` — a panel
+upload credited to that login in the journal; the same file twice is skipped.
+
 **The uploaded spreadsheets are kept.** `ImportArchive` copies every file that arrives at
 `/admin/debt/upload` and `/admin/area/upload` into `var/import-archive/{debt,area}/`, named
 `YYYY-MM-DD_HH-MM-SS-<admin login>.xlsx`, and both pages list the last

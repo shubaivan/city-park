@@ -76,7 +76,7 @@ class AdminExtractController extends AbstractController
         // Past PHP's post_max_size the whole body is dropped, token included — say what
         // happened rather than «сторінка застаріла».
         if (!$file instanceof UploadedFile && $request->request->count() === 0 && (int)$request->server->get('CONTENT_LENGTH') > 0) {
-            $this->addFlash('error', 'Файл завеликий для сервера. Максимум — 10 МБ.');
+            $this->addFlash('error', 'Файл завеликий для сервера. Максимум — 12 МБ.');
 
             return $back;
         }
@@ -89,7 +89,7 @@ class AdminExtractController extends AbstractController
 
         if (!$file instanceof UploadedFile || !$file->isValid()) {
             $this->addFlash('error', $file instanceof UploadedFile && in_array($file->getError(), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)
-                ? 'Файл завеликий для сервера. Максимум — 10 МБ.'
+                ? 'Файл завеликий для сервера. Максимум — 12 МБ.'
                 : 'Файл не отримано — оберіть його ще раз.');
 
             return $back;
