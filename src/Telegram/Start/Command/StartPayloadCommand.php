@@ -2,6 +2,7 @@
 
 namespace App\Telegram\Start\Command;
 
+use App\Telegram\Photo\Command\PavilionPhotoUpload;
 use App\Service\DeepLink;
 use App\Service\TelegramUserService;
 use App\Telegram\CarPlate\Command\CarPlateCommand;
@@ -62,6 +63,7 @@ class StartPayloadCommand
     public const OPEN_PASSES = 'pass';
     /** `t.me/<bot>?start=extract` — «📄 Витяг» straight from a chat post or a message (24.12.2026). */
     public const OPEN_EXTRACT = 'extract';
+    public const OPEN_PAVILION_PHOTO = 'pavilion_photo';
 
     public function __construct(
         private GuardScanCommand $guardScan,
@@ -78,6 +80,7 @@ class StartPayloadCommand
         private GuardQrCommand $ownQr,
         private GuestPassCommand $passMenu,
         private ?ExtractCommand $extract = null,
+        private ?PavilionPhotoUpload $pavilionPhoto = null,
     ) {}
 
     public function __invoke(Nutgram $bot, string $payload = ''): void
@@ -93,6 +96,12 @@ class StartPayloadCommand
 
         if ($payload === self::OPEN_PASSES) {
             ($this->passMenu)($bot);
+
+            return;
+        }
+
+        if ($payload === self::OPEN_PAVILION_PHOTO && $this->pavilionPhoto !== null) {
+            ($this->pavilionPhoto)($bot);
 
             return;
         }

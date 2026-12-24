@@ -70,7 +70,7 @@ class PhotoUploadInfo
         }
         $lines[] = '';
         if ($hasActive) {
-            $lines[] = '<i>Просто надішліть фото у цей чат — і ми автоматично прикріпимо його до бронювання.</i>';
+            $lines[] = '<i>Натисніть «' . PavilionPhotoUpload::LABEL . '» нижче й надішліть фото — ми прикріпимо його до бронювання.</i>';
         }
         if ($hasExpired) {
             $lines[] = sprintf(
@@ -80,10 +80,16 @@ class PhotoUploadInfo
             );
         }
 
+        $markup = InlineKeyboardMarkup::make();
+
+        if ($hasActive) {
+            $markup->addRow(PavilionPhotoUpload::button());
+        }
+
         $bot->sendMessage(
             text: implode("\n", $lines),
             parse_mode: ParseMode::HTML,
-            reply_markup: InlineKeyboardMarkup::make()->addRow(StartCommand::homeButton()),
+            reply_markup: $markup->addRow(StartCommand::homeButton()),
         );
     }
 

@@ -68,7 +68,7 @@ class PhotoObligationIsAnnouncedTest extends TestCase
         $block = PavilionPhotoService::obligationBlock();
 
         $this->assertStringContainsString('фото', $block);
-        $this->assertStringContainsString('чат', $block, 'a photo goes to this chat — people were looking for a button');
+        $this->assertStringContainsString(\App\Telegram\Photo\Command\PavilionPhotoUpload::LABEL, $block, 'people were looking for a button — 24.12.2026 it exists');
         $this->assertStringContainsString(PavilionPhotoService::uploadGraceLabel(), $block);
     }
 }

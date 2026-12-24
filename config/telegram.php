@@ -109,6 +109,8 @@ $bot->onCallbackQueryData(\App\Telegram\Start\Command\StartCommand::MAIN_MENU_CA
 
 $bot->onCallbackQueryData('photo-upload-info', \App\Telegram\Photo\Command\PhotoUploadInfo::class);
 $bot->onCommand('photo', \App\Telegram\Photo\Command\PhotoUploadInfo::class);
+// «📷 Завантажити фото альтанки» — the explicit upload step (24.12.2026); a photo just sent still works.
+$bot->onCallbackQueryData('^pavilion-photo:start$', \App\Telegram\Photo\Command\PavilionPhotoUpload::class);
 
 $bot->onCallbackQueryData('info-menu', \App\Telegram\Info\Command\InfoCommand::class);
 $bot->onCallbackQueryData('^info-topic:.+$', \App\Telegram\Info\Command\InfoCommand::class);

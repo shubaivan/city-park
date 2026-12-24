@@ -95,16 +95,16 @@ class PavilionPhotoService
      * The same obligation, spelled out, for the message that confirms the booking.
      *
      * The confirmation is the message people scroll back to, so this is where the detail
-     * belongs: what to photograph, when, and what happens if they do not. «Просто
-     * надішліть фото сюди, в цей чат» matters as much as the deadline — a picture sent to
-     * this bot is always pavilion evidence, and residents were looking for a button.
+     * belongs: what to photograph, when, and what happens if they do not. Since 24.12.2026 it
+     * points at the «📷 Завантажити фото альтанки» button (residents were looking for one);
+     * a photo just sent to the chat is still taken.
      */
     public static function obligationBlock(): string
     {
         return sprintf(
             "📸 <b>Не забудьте про фото</b>\n"
-            . "Коли закінчите, сфотографуйте альтанку, як ви її залишаєте, і просто "
-            . "надішліть фото сюди, в цей чат.\n"
+            . "Коли закінчите, сфотографуйте альтанку, як ви її залишаєте, натисніть "
+            . "«📷 Завантажити фото альтанки» (кнопка буде в нагадуванні бота) і надішліть фото.\n"
             . "⏳ Час на це — %s після завершення броні. Бот нагадає.\n"
             . "🚫 Без фото бронювання тимчасово закривається — і відкривається одразу, "
             . "щойно фото надійде (ще %s після закриття).",

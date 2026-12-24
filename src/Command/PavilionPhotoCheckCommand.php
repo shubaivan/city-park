@@ -2,6 +2,7 @@
 
 namespace App\Command;
 
+use App\Telegram\Photo\Command\PavilionPhotoUpload;
 use App\Service\OsbbContacts;
 use App\Entity\AccountStatusLog;
 use App\Entity\PhotoUploadRequest;
@@ -301,7 +302,7 @@ class PavilionPhotoCheckCommand extends Command
             "%s\n\n🏠 Альтанка: <b>%s</b>\n📅 <b>%s</b>\n⏰ <b>%s</b>\n\n"
             . "ℹ️ Після кожного бронювання ОСББ просить надіслати <b>одне фото альтанки</b>, "
             . "щоб переконатися, що вона прибрана і не пошкоджена. Це обовʼязкова умова користування.\n\n"
-            . "👉 Просто надішліть фото у цей чат — ми автоматично прикріпимо його до бронювання, "
+            . "👉 Натисніть «" . PavilionPhotoUpload::LABEL . "» нижче й надішліть фото — ми прикріпимо його до бронювання, "
             . "вказаного вище.\n\n"
             . "📝 <i>Якщо сьогодні у вас було кілька окремих сесій (наприклад, вранці і ввечері або у різних альтанках), "
             . "фото потрібно надіслати окремо для кожної сесії — переходьте в меню «📸 Завантажити фото», там видно усі відкриті запити.</i>\n\n"
@@ -331,6 +332,7 @@ class PavilionPhotoCheckCommand extends Command
                     text: $text,
                     chat_id: $user->getChatId(),
                     parse_mode: ParseMode::HTML,
+                    reply_markup: PavilionPhotoUpload::markup(),
                 );
                 $any = true;
                 $this->photoLogger->info('reminder delivered', [
@@ -399,7 +401,7 @@ class PavilionPhotoCheckCommand extends Command
         $cutoff = $this->photoService->uploadCutoffAt($req);
         $text = sprintf(
             "⛔ <b>Ваш акаунт заблоковано</b>\n\nПричина: не завантажено фото альтанки після бронювання:\n📅 <b>%s</b>\n⏰ <b>%s</b>\n🏠 Альт. <b>%d</b>\n\n"
-            . "📸 <i>У вас ще є <b>%s</b> — до <b>%s</b> — щоб надіслати фото в цей чат, і блокування зніметься автоматично.</i>\n\n"
+            . "📸 <i>У вас ще є <b>%s</b> — до <b>%s</b> — щоб надіслати фото (кнопка «" . PavilionPhotoUpload::LABEL . "» нижче), і блокування зніметься автоматично.</i>\n\n"
             . "Після цього розблокування — лише через " . OsbbContacts::VERIFY_LINK . '.',
             UkDateFormatter::dayDate($start),
             UkDateFormatter::time($start),
@@ -423,6 +425,7 @@ class PavilionPhotoCheckCommand extends Command
                     text: $text,
                     chat_id: $user->getChatId(),
                     parse_mode: ParseMode::HTML,
+                    reply_markup: PavilionPhotoUpload::markup(),
                 );
                 $this->photoLogger->info('block-notice delivered', [
                     'request_id' => $req->getId(),
@@ -465,7 +468,7 @@ class PavilionPhotoCheckCommand extends Command
         $text = sprintf(
             "⏳ <b>Залишилось мало часу, щоб розблокуватися самостійно</b>\n\n"
             . "Фото за бронювання ще не надіслано:\n📅 <b>%s</b>\n⏰ <b>%s</b>\n🏠 Альт. <b>%d</b>\n\n"
-            . "📸 Надішліть фото в цей чат до <b>%s</b> (залишилось менше ніж %d хв) — блокування зніметься автоматично.\n\n"
+            . "📸 Натисніть «" . PavilionPhotoUpload::LABEL . "» нижче й надішліть фото до <b>%s</b> (залишилось менше ніж %d хв) — блокування зніметься автоматично.\n\n"
             . "⛔ Після цього самостійне завантаження буде вимкнено, і розблокувати акаунт можна буде лише через "
             . OsbbContacts::VERIFY_LINK . '.',
             UkDateFormatter::dayDate($start),
@@ -491,6 +494,7 @@ class PavilionPhotoCheckCommand extends Command
                     text: $text,
                     chat_id: $user->getChatId(),
                     parse_mode: ParseMode::HTML,
+                    reply_markup: PavilionPhotoUpload::markup(),
                 );
                 $any = true;
                 $this->photoLogger->info('grace-warning delivered', [

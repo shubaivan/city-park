@@ -2,6 +2,8 @@
 
 namespace App\Telegram\SchedulePavilion\Command;
 
+use App\Telegram\Photo\Command\PavilionPhotoUpload;
+use App\Service\PhotoUploadFlow;
 use App\Entity\PavilionPhoto;
 use App\Entity\PhotoUploadRequest;
 use App\Entity\ScheduledSet;
@@ -43,6 +45,7 @@ class BookingHistory
         private PavilionPhotoService $photoService,
         private EntityManagerInterface $em,
         private CacheItemPoolInterface $cache,
+        private ?PhotoUploadFlow $photoFlow = null,
     ) {}
 
     public function __invoke(Nutgram $bot): void
@@ -351,6 +354,10 @@ class BookingHistory
         }
 
         $this->appendPhotoButtons($markup);
+
+        if ($this->photoFlow?->hasActiveRequest() === true) {
+            $markup->addRow(PavilionPhotoUpload::button());
+        }
 
         $markup->addRow(StartCommand::homeButton());
 

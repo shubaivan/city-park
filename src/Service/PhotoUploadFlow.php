@@ -356,6 +356,30 @@ class PhotoUploadFlow
      * Never throws and answers "yes" when unsure: treating a photo as pavilion evidence
      * by mistake is recoverable, ignoring real evidence is not.
      */
+    /** An open request the current user may still send a photo for (the explicit upload step asks only then). */
+    public function hasActiveRequest(): bool
+    {
+        try {
+            $account = $this->telegramUserService->getCurrentUser()?->getAccount();
+
+            if (!$account instanceof Account) {
+                return false;
+            }
+
+            $now = SchedulePavilionService::createNewDate();
+
+            foreach ($this->requestRepository->findOpenForAccount($account) as $request) {
+                if ($request->isOpen() && $this->photoService->isUploadStillAllowed($request, $now)) {
+                    return true;
+                }
+            }
+        } catch (\Throwable $e) {
+            $this->photoLogger->error('active request check failed', ['error' => $e->getMessage()]);
+        }
+
+        return false;
+    }
+
     public function hasPavilionContext(): bool
     {
         try {

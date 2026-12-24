@@ -2,6 +2,7 @@
 
 namespace App\Telegram\Info\Command;
 
+use App\Telegram\Photo\Command\PavilionPhotoUpload;
 use App\Entity\GuestPass;
 use App\Service\OsbbContacts;
 use App\Telegram\Start\Command\StartCommand;
@@ -133,7 +134,7 @@ class InfoCommand
                 . "<b>Скільки фото треба?</b>\n"
                 . "Достатньо <b>одного</b> фото на сесію. Якщо надішлете більше — бот прийме лише перше і скаже, що інші не потрібні.\n\n"
                 . "<b>Як надіслати?</b>\n"
-                . "Просто надішліть фото у цей чат після того, як прибрали за собою. Бот сам прив'яже його до вашої сесії.\n\n"
+                . "Після того, як прибрали за собою, натисніть «" . PavilionPhotoUpload::LABEL . "» (кнопка в нагадуванні бота, тут нижче або в «📅 Бронювання альтанки» → «📸 Завантажити фото») і надішліть фото. Бот сам прив'яже його до вашої сесії.\n\n"
                 . "<b>Якщо не надішлете:</b>\n"
                 . "Бот нагадає 2 рази (через 20 і 40 хв після закінчення сесії). Якщо протягом <b>години</b> фото немає — акаунт тимчасово блокується (щоб фото залишалося свіжим доказом стану альтанки). Нагадування у нічні години (23:00–09:00) переносяться на ранок.\n\n"
                 . "<b>Якщо завантажили із запізненням:</b>\n"
@@ -411,6 +412,10 @@ class InfoCommand
         }
 
         $markup = InlineKeyboardMarkup::make();
+
+        if ($key === 'photo') {
+            $markup->addRow(PavilionPhotoUpload::button());
+        }
 
         if (isset(self::RELATED[$key])) {
             [$related, $label] = self::RELATED[$key];

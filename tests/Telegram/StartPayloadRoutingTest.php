@@ -13,6 +13,7 @@ use App\Telegram\Guard\Command\GuardQrCommand;
 use App\Telegram\Guard\Command\GuardScanCommand;
 use App\Telegram\GuestPass\Command\GuestPassCommand;
 use App\Telegram\Extract\Command\ExtractCommand;
+use App\Telegram\Photo\Command\PavilionPhotoUpload;
 use App\Telegram\GuestPass\Command\GuestPassScanCommand;
 use App\Telegram\Rental\Command\RentalMenuCommand;
 use App\Telegram\ServiceOffer\Command\ServiceMenuCommand;
@@ -50,6 +51,7 @@ class StartPayloadRoutingTest extends KernelTestCase
         ?GuestPassCommand $passMenu = null,
         ?DeepLink $links = null,
         ?ExtractCommand $extract = null,
+        ?PavilionPhotoUpload $pavilionPhoto = null,
     ): StartPayloadCommand {
         return new StartPayloadCommand(
             $guard ?? $this->createMock(GuardScanCommand::class),
@@ -66,6 +68,7 @@ class StartPayloadRoutingTest extends KernelTestCase
             $ownQr ?? $this->createMock(GuardQrCommand::class),
             $passMenu ?? $this->createMock(GuestPassCommand::class),
             $extract ?? $this->createMock(ExtractCommand::class),
+            $pavilionPhoto ?? $this->createMock(PavilionPhotoUpload::class),
         );
     }
 
@@ -299,6 +302,22 @@ class StartPayloadRoutingTest extends KernelTestCase
         $extract->expects($this->once())->method('__invoke');
 
         $this->command(extract: $extract)($this->bot(), StartPayloadCommand::OPEN_EXTRACT);
+    }
+
+    /** `?start=pavilion_photo` opens the «📷 Завантажити фото альтанки» step. */
+    public function testPavilionPhotoOpensTheUploadStep(): void
+    {
+        $upload = $this->createMock(PavilionPhotoUpload::class);
+        $upload->expects($this->once())->method('__invoke');
+
+        $this->command(pavilionPhoto: $upload)($this->bot(), StartPayloadCommand::OPEN_PAVILION_PHOTO);
+    }
+
+    public function testTheContainerWiresThePavilionPhotoStep(): void
+    {
+        $router = static::getContainer()->get(StartPayloadCommand::class);
+
+        $this->assertInstanceOf(PavilionPhotoUpload::class, (new \ReflectionProperty(StartPayloadCommand::class, 'pavilionPhoto'))->getValue($router));
     }
 
     /** The container hands the router its «📄 Витяг» screen — a null here would quietly show the menu instead. */
