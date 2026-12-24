@@ -137,11 +137,11 @@ class StartCommand extends Command
         $label = TelegramUser::ROLES[(string)$role] ?? null;
 
         // Only an administrator sets a role — the owner cannot — so the line says who to ask.
+        // Ivan only (24.12.2026): the accountant got 60 role messages in a day.
         return $label === null
-            ? "👋 Добрий день! Ваш статус ще не визначено. Зверніться до бухгалтера Аліни "
-                . '(<a href="https://t.me/+380936583202">написати</a>), щоб актуалізувати свою роль: '
-                . "<b>власник</b>, <b>орендар</b> чи <b>член сім'ї</b>. Або напишіть Івану Шубі в Telegram: "
-                . 'https://t.me/' . OsbbContacts::DEV_USERNAME . "\n\n"
+            ? "👋 Добрий день! Ваш статус ще не визначено. Щоб актуалізувати свою роль (<b>власник</b>, "
+                . "<b>орендар</b> чи <b>член сім'ї</b>), напишіть Івану Шубі в Telegram: "
+                . '<a href="https://t.me/' . OsbbContacts::DEV_USERNAME . '">написати</a>' . "\n\n"
             : '👋 Добрий день! Ви — <b>' . self::esc(mb_strtolower($label)) . "</b>.\n\n";
     }
 
