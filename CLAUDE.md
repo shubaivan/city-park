@@ -1628,6 +1628,9 @@ recheck unlinks** (owner did not confirm by 20.01), and in the first hour after 
 tenants with no owner in the bot (left linked, never asked). **Linked early:** a new/family
 request whose person is already linked to that same object (rights during the holidays) — ✅
 only confirms, ❌ or expiry after the hold unlinks (documents go with it).
+**A request waiting for an owner** (asked_at empty) is sent by the hourly `tenant:expire` as soon
+as the object or its owner group has a «Власник» in the bot, whatever path linked him — only
+09:00–21:00 Kyiv. Early-linked people still waiting at the hold date are in Ivan's 21.01 list.
 `tenant:recheck [--dry-run]` (one-time): the same question about tenants linked before; ❌
 unlinks, silence only gets listed for Ivan after 24 h; objects without an owner are skipped.
 **Family the same way (24.12.2026):** `tenant:propose <tgId> --account=<особовий> --role=family`

@@ -14,7 +14,7 @@ class TenantExpireCommandTest extends TestCase
     public function testADryRunReportsTheHeldRequests(): void
     {
         $tenants = $this->createMock(TenantConfirmation::class);
-        $tenants->expects($this->once())->method('expire')->with($this->anything(), null, true)->willReturn(['expired' => 0, 'unanswered' => 0, 'held' => 2, 'unlinked' => 0]);
+        $tenants->expects($this->once())->method('expire')->with($this->anything(), null, true)->willReturn(['expired' => 0, 'unanswered' => 0, 'held' => 2, 'unlinked' => 0, 'asked' => 0]);
         $tenants->method('noExpiryBefore')->willReturn(new \DateTimeImmutable('2027-01-21 00:00'));
 
         $tester = new CommandTester(new TenantExpireCommand($tenants, $this->createMock(Nutgram::class)));

@@ -37,6 +37,8 @@ class TenantConfirmationTest extends TestCase
     private array $askedBefore = [];
     /** @var TelegramUser[] what findBy(role tenant) returns */
     private array $tenantsInBot = [];
+    /** @var TenantRequest[] pending, never asked */
+    private array $waiting = [];
     private Account $flat;
 
     protected function setUp(): void
@@ -72,6 +74,7 @@ class TenantConfirmationTest extends TestCase
 
         $requests = $this->createMock(TenantRequestRepository::class);
         $requests->method('find')->willReturnCallback(fn () => $this->stored);
+        $requests->method('neverAsked')->willReturnCallback(fn () => $this->waiting);
         $requests->method('askedBefore')->willReturnCallback(fn (array $kinds) => in_array(TenantRequest::KIND_NEW, $kinds, true) ? $this->expiredNew : $this->unansweredRecheck);
         $requests->method('pendingFor')->willReturnCallback(fn (TelegramUser $p) => $this->stored?->isPending() && $this->stored->getPerson() === $p ? $this->stored : null);
         $requests->method('wasRechecked')->willReturnCallback(fn (TelegramUser $p) => in_array($p->getId(), $this->askedBefore, true));
@@ -187,7 +190,7 @@ class TenantConfirmationTest extends TestCase
         $request = (new TenantRequest($tenant, $this->flat, TenantRequest::KIND_NEW, 'main_admin'))->markAsked();
         $this->expiredNew = [$request];
 
-        $this->assertSame(['expired' => 1, 'unanswered' => 0, 'held' => 0, 'unlinked' => 0], $this->service()->expire($this->bot()));
+        $this->assertSame(['expired' => 1, 'unanswered' => 0, 'held' => 0, 'unlinked' => 0, 'asked' => 0], $this->service()->expire($this->bot()));
         $this->assertSame(TenantRequest::EXPIRED, $request->getStatus());
         $this->assertStringContainsString('запит знято', $this->sent[2][0]);
         $this->assertStringNotContainsString('доби', $this->sent[2][0]);
@@ -229,7 +232,7 @@ class TenantConfirmationTest extends TestCase
         $request = (new TenantRequest($tenant, $this->flat, TenantRequest::KIND_RECHECK, 'main_admin'))->markAsked();
         $this->unansweredRecheck = [$request];
 
-        $this->assertSame(['expired' => 0, 'unanswered' => 1, 'held' => 0, 'unlinked' => 0], $this->service()->expire($this->bot()));
+        $this->assertSame(['expired' => 0, 'unanswered' => 1, 'held' => 0, 'unlinked' => 0, 'asked' => 0], $this->service()->expire($this->bot()));
         $this->assertTrue($request->isPending());
         $this->assertNotNull($request->getReportedAt());
         $this->assertSame($this->flat, $tenant->getAccount());
@@ -297,7 +300,7 @@ class TenantConfirmationTest extends TestCase
         $request = (new TenantRequest($member, $this->flat, TenantRequest::KIND_FAMILY, 'main_admin'))->markAsked();
         $this->expiredNew = [$request];
 
-        $this->assertSame(['expired' => 1, 'unanswered' => 0, 'held' => 0, 'unlinked' => 0], $this->service()->expire($this->bot()));
+        $this->assertSame(['expired' => 1, 'unanswered' => 0, 'held' => 0, 'unlinked' => 0, 'asked' => 0], $this->service()->expire($this->bot()));
         $this->assertSame(TenantRequest::EXPIRED, $request->getStatus());
         $this->assertStringContainsString('як члена родини', $this->sent[2][0]);
         $this->assertStringContainsString('члена родини знято', $this->sent[self::IVAN_CHAT][0]);
@@ -384,7 +387,7 @@ class TenantConfirmationTest extends TestCase
         $documents->expects($this->never())->method('purgeFor');
         $now = new \DateTime('2027-01-20 23:59', new \DateTimeZone('Europe/Kyiv'));
 
-        $this->assertSame(['expired' => 0, 'unanswered' => 0, 'held' => 1, 'unlinked' => 0], $this->service($documents, '2027-01-21 00:00')->expire($this->bot(), $now));
+        $this->assertSame(['expired' => 0, 'unanswered' => 0, 'held' => 1, 'unlinked' => 0, 'asked' => 0], $this->service($documents, '2027-01-21 00:00')->expire($this->bot(), $now));
         $this->assertTrue($request->isPending());
         $this->assertSame([], $this->sent);
     }
@@ -523,7 +526,7 @@ class TenantConfirmationTest extends TestCase
 
         $result = $this->service(null, '2027-01-21 00:00')->expire($this->bot(), new \DateTime('2027-01-20 23:17', new \DateTimeZone('Europe/Kyiv')));
 
-        $this->assertSame(['expired' => 0, 'unanswered' => 1, 'held' => 0, 'unlinked' => 0], $result);
+        $this->assertSame(['expired' => 0, 'unanswered' => 1, 'held' => 0, 'unlinked' => 0, 'asked' => 0], $result);
         $this->assertSame($this->flat, $tenant->getAccount());
         $this->assertTrue($request->isPending());
     }
@@ -555,5 +558,52 @@ class TenantConfirmationTest extends TestCase
         $this->sent = [];
         $this->service(null, '2027-01-21 00:00')->expire($this->bot(), new \DateTime('2027-01-21 01:17', new \DateTimeZone('Europe/Kyiv')));
         $this->assertSame([], $this->sent);
+    }
+
+    public function testAWaitingRequestIsSentOnceTheObjectHasAnOwner(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $tenant = $this->person(2, TelegramUser::ROLE_TENANT, $this->flat);
+        $request = new TenantRequest($tenant, $this->flat, TenantRequest::KIND_NEW, 'main_admin');
+        (new \ReflectionProperty(TenantRequest::class, 'id'))->setValue($request, 5);
+        $this->waiting = [$request];
+        $this->owners = [$owner];
+
+        $result = $this->service(null, '2027-01-21 00:00')->expire($this->bot(), new \DateTime('2026-12-25 10:17', new \DateTimeZone('Europe/Kyiv')));
+
+        $this->assertSame(1, $result['asked']);
+        $this->assertNotNull($request->getAskedAt());
+        $this->assertStringContainsString('Підтвердіть орендаря', $this->sent[1][0]);
+        $this->assertTrue($request->isPending());
+    }
+
+    public function testAWaitingRequestIsNotSentAtNightOrWithoutAnOwnerOrInADryRun(): void
+    {
+        $tenant = $this->person(2, TelegramUser::ROLE_TENANT, $this->flat);
+        $request = new TenantRequest($tenant, $this->flat, TenantRequest::KIND_FAMILY, 'main_admin');
+        $this->waiting = [$request];
+
+        $this->owners = [];
+        $this->assertSame(0, $this->service()->expire($this->bot(), new \DateTime('2026-12-25 10:17', new \DateTimeZone('Europe/Kyiv')))['asked']);
+
+        $this->owners = [$this->person(1, TelegramUser::ROLE_OWNER, $this->flat)];
+        $this->assertSame(0, $this->service()->expire($this->bot(), new \DateTime('2026-12-25 03:17', new \DateTimeZone('Europe/Kyiv')))['asked']);
+        $this->assertSame(1, $this->service()->expire($this->bot(), new \DateTime('2026-12-25 10:17', new \DateTimeZone('Europe/Kyiv')), true)['asked']);
+
+        $this->assertNull($request->getAskedAt());
+        $this->assertSame([], $this->sent);
+    }
+
+    public function testTheHoldDateListIncludesEarlyLinkedPeopleWaitingForAnOwner(): void
+    {
+        $tenant = $this->person(2, TelegramUser::ROLE_TENANT, $this->flat);
+        $this->waiting = [new TenantRequest($tenant, $this->flat, TenantRequest::KIND_NEW, 'main_admin')];
+        $this->owners = [];
+
+        $this->service(null, '2027-01-21 00:00')->expire($this->bot(), new \DateTime('2027-01-21 00:17', new \DateTimeZone('Europe/Kyiv')));
+
+        $this->assertStringContainsString('запит чекає власника', $this->sent[self::IVAN_CHAT][0]);
+        $this->assertSame($this->flat, $tenant->getAccount());
+        $this->assertSame(0, $this->unlinks);
     }
 }

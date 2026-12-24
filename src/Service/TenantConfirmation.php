@@ -336,8 +336,10 @@ class TenantConfirmation
      * - recheck: during the hold (or with no hold set) listed for Ivan once; once the hold date
      *   is over, unlinked — the owner did not confirm by then (Ivan, 24.12.2026).
      * - In the first hour after the hold date Ivan gets the tenants nobody could be asked about.
+     * - A request that waited for an owner is asked as soon as the object has one in the bot,
+     *   whatever linked him (panel, resident:link, set-role, owner group) — 09:00–21:00 Kyiv.
      *
-     * @return array{expired: int, unanswered: int, held: int, unlinked: int}
+     * @return array{expired: int, unanswered: int, held: int, unlinked: int, asked: int}
      */
     public function expire(Nutgram $bot, ?\DateTimeInterface $now = null, bool $dryRun = false): array
     {
@@ -355,8 +357,15 @@ class TenantConfirmation
         $unanswered = $over ? [] : $this->requests->askedBefore($recheckKinds, $before);
         $dropped = $over ? $this->requests->askedBefore($recheckKinds, $before, false) : [];
 
+        $askable = self::isDaytime($now) ? array_values(array_filter($this->requests->neverAsked(), fn (TenantRequest $r): bool => $this->owners($r->getAccount()) !== [])) : [];
+
         if ($dryRun) {
-            return ['expired' => count($expired), 'unanswered' => count($unanswered), 'held' => $held, 'unlinked' => count($dropped)];
+            return ['expired' => count($expired), 'unanswered' => count($unanswered), 'held' => $held, 'unlinked' => count($dropped), 'asked' => count($askable)];
+        }
+
+        foreach ($askable as $request) {
+            $this->record($request, 'bot', 'зʼявився власник у боті — запит надіслано');
+            $this->ask($bot, $request);
         }
 
         foreach ($dropped as $request) {
@@ -374,6 +383,13 @@ class TenantConfirmation
         if ($over && $this->firstHourAfterHold($now)) {
             $noOwner = array_filter($this->uncheckedTenants(), fn (TelegramUser $u): bool => $this->owners($u->getAccount()) === []);
             $left = array_map(static fn (TelegramUser $u): string => '• ' . $u->getAccount()->getPlaceLabel() . ' — ' . self::who($u), $noOwner);
+
+            // Linked early on an object that still has nobody to ask: they stay, Ivan sees them.
+            foreach ($this->requests->neverAsked() as $r) {
+                if (self::linkedHere($r) && $this->owners($r->getAccount()) === []) {
+                    $left[] = '• ' . $r->getAccount()->getPlaceLabel() . ' — ' . self::who($r->getPerson()) . ($r->isFamily() ? ' (член родини, запит чекає власника)' : ' (запит чекає власника)');
+                }
+            }
 
             if ($left !== []) {
                 $this->tellIvan($bot, "🏠 Орендарі без запиту власнику (власника в боті немає) — лишаються привʼязаними:\n" . implode("\n", $left));
@@ -411,7 +427,15 @@ class TenantConfirmation
             $this->em->flush();
         }
 
-        return ['expired' => count($expired), 'unanswered' => count($unanswered), 'held' => $held, 'unlinked' => count($dropped)];
+        return ['expired' => count($expired), 'unanswered' => count($unanswered), 'held' => $held, 'unlinked' => count($dropped), 'asked' => count($askable)];
+    }
+
+    /** Owners are not woken: a waiting request goes out between 09:00 and 21:00 Kyiv. */
+    private static function isDaytime(?\DateTimeInterface $now): bool
+    {
+        $hour = (int)\DateTime::createFromInterface($now ?? TenantRequest::now())->setTimezone(new \DateTimeZone('Europe/Kyiv'))->format('G');
+
+        return $hour >= 9 && $hour < 21;
     }
 
     /** The hourly cron's single run inside [hold date, +1 h). */

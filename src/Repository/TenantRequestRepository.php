@@ -30,6 +30,16 @@ class TenantRequestRepository extends ServiceEntityRepository
             ->getQuery()->getSingleScalarResult() > 0;
     }
 
+    /** @return TenantRequest[] pending requests nobody was asked about yet (the object had no owner in the bot) */
+    public function neverAsked(): array
+    {
+        return $this->createQueryBuilder('r')
+            ->andWhere('r.status = :s')->setParameter('s', TenantRequest::PENDING)
+            ->andWhere('r.asked_at IS NULL')
+            ->orderBy('r.id', 'ASC')
+            ->getQuery()->getResult();
+    }
+
     /**
      * @param string[] $kinds
      *
