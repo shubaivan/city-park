@@ -436,7 +436,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     var fieldDefs = [
         { key: 'account_number', label: 'Особ. рахунок', placeholder: 'точний пошук' },
-        { key: 'last_name',      label: 'Прізвище',       placeholder: 'Шуба' },
+        { key: 'last_name',      label: 'Прізвище',       placeholder: 'Коваленко' },
         { key: 'first_name',     label: "Ім'я",           placeholder: 'Іван' },
         { key: 'phone',          label: 'Телефон',        placeholder: '380...' },
         { key: 'username',       label: 'Telegram',       placeholder: '@mi_polina28' },

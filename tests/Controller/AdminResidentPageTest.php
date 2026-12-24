@@ -57,9 +57,9 @@ class AdminResidentPageTest extends KernelTestCase
     {
         $user = new TelegramUser();
         $user->setFirstName($first);
-        $user->setLastName($first === null ? null : 'Шуба');
+        $user->setLastName($first === null ? null : 'Коваленко');
         $user->setUsername(null);
-        $user->setPhoneNumber('380633022666');
+        $user->setPhoneNumber('380991234567');
         $user->setTelegramId('471925876');
         $user->setChatId('471925876');
         $user->setRole('owner');
@@ -91,8 +91,8 @@ class AdminResidentPageTest extends KernelTestCase
         $account = $this->account();
         $html = $this->render($this->user(1, account: $account), $account);
 
-        $this->assertStringContainsString('Іван Шуба', $html);
-        $this->assertStringContainsString('href="tel:+380633022666"', $html);
+        $this->assertStringContainsString('Іван Коваленко', $html);
+        $this->assertStringContainsString('href="tel:+380991234567"', $html);
         $this->assertStringContainsString('буд. 19, кв. 85', $html);
         $this->assertStringContainsString('230085', $html);
         $this->assertStringContainsString('1 024.65', $html);
@@ -299,7 +299,7 @@ class AdminResidentPageTest extends KernelTestCase
         $html = $this->render($this->user(1, account: $account), $account, ['roommates' => [$mate]]);
 
         $this->assertStringContainsString('сама квартира', $html);
-        $this->assertStringContainsString('ще <b>1</b> — Олена Шуба', $html);
+        $this->assertStringContainsString('ще <b>1</b> — Олена Коваленко', $html);
         $this->assertMatchesRegularExpression('/class="[^"]*js-object-form"\s+onsubmit="return confirm\(/', $html);
         $this->assertStringContainsString('Перенести', $html);
 

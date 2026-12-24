@@ -51,7 +51,7 @@ class AdminComplaintsPageTest extends KernelTestCase
 
         $author = new TelegramUser();
         $author->setFirstName('Іван');
-        $author->setLastName('Шуба');
+        $author->setLastName('Коваленко');
         $author->setUsername(null);
         $author->setPhoneNumber('+380 67 123 45 67');
 
@@ -97,7 +97,7 @@ class AdminComplaintsPageTest extends KernelTestCase
     {
         $html = $this->render([$this->complaint(13)], []);
 
-        $this->assertStringContainsString('Іван Шуба', $html);
+        $this->assertStringContainsString('Іван Коваленко', $html);
         $this->assertStringContainsString('href="tel:+380671234567"', $html);
         $this->assertStringContainsString('https://t.me/+380671234567', $html);
     }

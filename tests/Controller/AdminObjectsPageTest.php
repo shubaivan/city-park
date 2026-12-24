@@ -103,7 +103,7 @@ class AdminObjectsPageTest extends KernelTestCase
         $owner = new TelegramUser();
         (new \ReflectionProperty(TelegramUser::class, 'id'))->setValue($owner, 42);
         $owner->setFirstName('Іван');
-        $owner->setLastName('Шуба');
+        $owner->setLastName('Коваленко');
         $owner->setUsername(null);
         $owner->setPhoneNumber('+380 67 123 45 67');
         $owner->setRole('owner');
@@ -114,7 +114,7 @@ class AdminObjectsPageTest extends KernelTestCase
 
         $this->assertStringContainsString('буд. 19, кв. 85', $html);
         $this->assertStringContainsString('о/р 4100085', $html);
-        $this->assertStringContainsString('Іван Шуба', $html);
+        $this->assertStringContainsString('Іван Коваленко', $html);
         // The name is the way into that person's card.
         $this->assertStringContainsString('/admin/users/42', $html);
         $this->assertStringContainsString('Власник', $html);

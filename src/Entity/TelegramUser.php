@@ -76,7 +76,7 @@ class TelegramUser
     private ?string $role = null;
 
     /**
-     * ПІБ as the ОСББ's own registry spells it — «Шуба Іван Вікторович».
+     * ПІБ as the ОСББ's own registry spells it — «Коваленко Іван Петрович».
      *
      * Deliberately not `first_name`/`last_name`: those are what Telegram reports, they are
      * whatever the person chose to call themselves («63691», «Я Знову Я», «Daniil 🌍🌍🌍»),

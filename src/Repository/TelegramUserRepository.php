@@ -202,7 +202,7 @@ class TelegramUserRepository extends ServiceEntityRepository
             $or[] = 'ILIKE(b.username, :var_search) = TRUE';
             $or[] = 'ILIKE(b.first_name, :var_search) = TRUE';
             $or[] = 'ILIKE(b.last_name, :var_search) = TRUE';
-            // ПІБ from the ОСББ registry: «Шуба» has to find the person whether the surname
+            // ПІБ from the ОСББ registry: «Коваленко» has to find the person whether the surname
             // sits in the Telegram field or only in the registry one.
             $or[] = 'ILIKE(b.full_name, :var_search) = TRUE';
             $or[] = 'ILIKE(b.phone_number, :var_search) = TRUE';

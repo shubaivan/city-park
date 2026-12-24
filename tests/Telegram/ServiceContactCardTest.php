@@ -92,7 +92,7 @@ class ServiceContactCardTest extends KernelTestCase
             ->setHouseNumber('19')
             ->setStreet('Козацька');
 
-        $user = (new \App\Entity\TelegramUser())->setPhoneNumber('380633022666');
+        $user = (new \App\Entity\TelegramUser())->setPhoneNumber('380991234567');
         $user->setAccount($account);
 
         $users = $this->createMock(\App\Service\TelegramUserService::class);

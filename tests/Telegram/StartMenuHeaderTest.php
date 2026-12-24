@@ -214,7 +214,7 @@ class StartMenuHeaderTest extends TestCase
 
         $this->assertStringContainsString('💰 (@sashq)', $header);
 
-        $named = $this->person('Шуба Іван Вікторович');
+        $named = $this->person('Коваленко Іван Петрович');
         $named->setUsername('shubaivan');
 
         $this->assertStringNotContainsString(
