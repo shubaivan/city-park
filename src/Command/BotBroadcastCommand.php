@@ -2,6 +2,7 @@
 
 namespace App\Command;
 
+use App\Entity\TelegramUser;
 use App\Repository\TelegramUserRepository;
 use Psr\Log\LoggerInterface;
 use SergiX44\Nutgram\Nutgram;
@@ -57,6 +58,7 @@ class BotBroadcastCommand extends Command
             ->addOption('button', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Inline button as «label|callback_data» or «label|https://…», one row each, repeatable')
             ->addOption('only', null, InputOption::VALUE_REQUIRED, 'Send to this telegram id only (a test)')
             ->addOption('linked', null, InputOption::VALUE_NONE, 'Only residents linked to an object (news that concerns nobody else)')
+            ->addOption('owners', null, InputOption::VALUE_NONE, 'Only linked residents with role «Власник»')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Count who would get it and stop');
     }
 
@@ -115,6 +117,11 @@ class BotBroadcastCommand extends Command
             // «📄 Витяг» and the like: a section only a linked resident can use is news to
             // nobody else — an unlinked reader would tap it and be told to press /phone.
             if ($input->getOption('linked') && $user->getAccount() === null) {
+                continue;
+            }
+
+            // «📄 Витяг»: only the owner may upload, so it is news to nobody else (Иван, 24.12.2026).
+            if ($input->getOption('owners') && ($user->getAccount() === null || $user->getRole() !== TelegramUser::ROLE_OWNER)) {
                 continue;
             }
 
