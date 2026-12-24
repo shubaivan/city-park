@@ -15,6 +15,7 @@ use App\Service\DebtBoardService;
 use App\Service\GuardService;
 use App\Service\SchedulePavilionService;
 use App\Service\TelegramUserService;
+use App\Telegram\ApprovePhone\Service\ContactKeyboard;
 use App\Telegram\Guard\Command\GuardCommand;
 use App\Telegram\Guard\Command\GuardPanelLoginCommand;
 use App\Telegram\CarPlate\Command\CarPlateCheck;
@@ -50,6 +51,7 @@ class StartCommand extends Command
         // Resolved once and passed down: the header, the debtors' board and the menu
         // all need it, and each lookup is a DB round-trip on every menu render.
         $account = self::currentAccount($bot);
+        self::clearStaleContactKeyboard($bot);
 
         // The cleaning crew (service_staff, 16.11.2026): staff, not residents — no flat, no
         // debts, no chat, no contacts block. Two buttons and one line of explanation.
@@ -535,6 +537,16 @@ class StartCommand extends Command
                 . "Натисніть кнопку нижче — там написано, що робити.\n\n",
             default => '',
         };
+    }
+
+    /** The leftover «поділитися номером» keyboard, once per person (ContactKeyboard). Never fails the menu. */
+    private static function clearStaleContactKeyboard(Nutgram $bot): void
+    {
+        try {
+            $bot->getContainer()->get(ContactKeyboard::class)
+                ->clearIfStale($bot, $bot->getContainer()->get(TelegramUserService::class)->getCurrentUser());
+        } catch (\Throwable) {
+        }
     }
 
     private static function currentAccount(Nutgram $bot): ?Account

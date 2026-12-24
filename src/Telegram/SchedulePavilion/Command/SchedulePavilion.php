@@ -24,8 +24,7 @@ use SergiX44\Nutgram\Telegram\Properties\ParseMode;
 use SergiX44\Nutgram\Telegram\Types\Internal\InputFile;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
-use SergiX44\Nutgram\Telegram\Types\Keyboard\KeyboardButton;
-use SergiX44\Nutgram\Telegram\Types\Keyboard\ReplyKeyboardMarkup;
+use App\Telegram\ApprovePhone\Service\ContactKeyboard;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class SchedulePavilion extends Conversation
@@ -99,9 +98,7 @@ class SchedulePavilion extends Conversation
                     . 'Натисніть кнопку внизу — Telegram надішле ваш номер, '
                     . 'і бот знайде вашу квартиру в реєстрі ОСББ.',
                 parse_mode: ParseMode::HTML,
-                reply_markup: ReplyKeyboardMarkup::make(one_time_keyboard: true, resize_keyboard: true)->addRow(
-                    KeyboardButton::make('📱 Поділитися номером телефону', true),
-                )
+                reply_markup: $bot->getContainer()->get(ContactKeyboard::class)->offer($currentUser),
             );
             return;
         }

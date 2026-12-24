@@ -6,6 +6,7 @@ use App\Service\OsbbContacts;
 use App\Entity\Account;
 use App\Service\TelegramUserService;
 use App\Service\CleaningStaffService;
+use App\Telegram\ApprovePhone\Service\ContactKeyboard;
 use App\Telegram\Start\Command\StartCommand;
 use App\Telegram\Location\Repository\OfficeRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,6 +28,7 @@ class EventApprovePhoneCommand extends Command
         private TelegramUserService $telegramUserService,
         private EntityManagerInterface $em,
         private CleaningStaffService $cleaningStaff,
+        private ContactKeyboard $contactKeyboard,
         $callable = null, ?string $command = null)
     {
         parent::__construct($callable, $command);
@@ -74,6 +76,7 @@ class EventApprovePhoneCommand extends Command
                 parse_mode: ParseMode::HTML,
                 reply_markup: ReplyKeyboardRemove::make(true),
             );
+            $this->contactKeyboard->removed($user);
             $this->pushStaffSlashMenu($bot);
             StartCommand::send($bot);
 
@@ -89,6 +92,7 @@ class EventApprovePhoneCommand extends Command
             parse_mode: ParseMode::HTML,
             reply_markup: ReplyKeyboardRemove::make(true),
         );
+        $this->contactKeyboard->removed($user);
     }
 
     /** /start + /report for this chat only, like the guard's GUARD_MENU. Decoration: never fails the reply. */

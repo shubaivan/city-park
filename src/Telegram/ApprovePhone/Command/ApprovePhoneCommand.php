@@ -5,13 +5,12 @@ namespace App\Telegram\ApprovePhone\Command;
 use App\Entity\Account;
 use App\Entity\TelegramUser;
 use App\Service\TelegramUserService;
+use App\Telegram\ApprovePhone\Service\ContactKeyboard;
 use App\Telegram\Start\Command\StartCommand;
 use SergiX44\Nutgram\Handlers\Type\Command;
 use SergiX44\Nutgram\Nutgram;
 use SergiX44\Nutgram\Telegram\Properties\ParseMode;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
-use SergiX44\Nutgram\Telegram\Types\Keyboard\KeyboardButton;
-use SergiX44\Nutgram\Telegram\Types\Keyboard\ReplyKeyboardMarkup;
 
 /**
  * The door: a resident tells the bot which number they are, and the bot finds their flat.
@@ -107,13 +106,13 @@ class ApprovePhoneCommand extends Command
                     . '<i>Номер уже є в ОСББ — ви давали його для нарахувань. Бот нікому його '
                     . 'не показує: він потрібен лише для того, щоб упізнати вас.</i>',
                 parse_mode: ParseMode::HTML,
-                reply_markup: ReplyKeyboardMarkup::make(one_time_keyboard: true, resize_keyboard: true)->addRow(
-                    KeyboardButton::make('📱 Поділитися номером телефону', true),
-                )
+                reply_markup: self::contactKeyboard($bot)->offer($user),
             );
 
             return;
         }
+
+        self::contactKeyboard($bot)->clearIfStale($bot, $user);
 
         $text = $state === self::STATE_CONFIRMED
             ? self::confirmedText($user, $account)
@@ -153,6 +152,11 @@ class ApprovePhoneCommand extends Command
     }
 
     /** @return array{0: ?TelegramUser, 1: ?Account} */
+    private static function contactKeyboard(Nutgram $bot): ContactKeyboard
+    {
+        return $bot->getContainer()->get(ContactKeyboard::class);
+    }
+
     private static function currentUserAndAccount(Nutgram $bot): array
     {
         try {

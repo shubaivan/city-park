@@ -92,6 +92,15 @@ class TelegramUser
     private ?string $full_name = null;
 
     /**
+     * The «поділитися номером» reply keyboard may still sit under this person's chat. A reply
+     * keyboard stays until a message removes it, and the old /phone flow never did — so
+     * people with a number on record kept a big «Підтвердіть ВАШ телефон» button (24.12.2026).
+     * True until `ContactKeyboard` removes it.
+     */
+    #[ORM\Column(options: ['default' => true])]
+    private bool $contact_keyboard_open = true;
+
+    /**
      * The Telegram profile photo, cached under `var/avatars/` — never under `public/`.
      *
      * It is a resident's face; it is served through `/admin/avatar/{id}` behind the panel's
@@ -370,6 +379,18 @@ class TelegramUser
         self::ROLE_FAMILY => 'Член сім\'ї',
         self::ROLE_TENANT => 'Орендар',
     ];
+
+    public function isContactKeyboardOpen(): bool
+    {
+        return $this->contact_keyboard_open;
+    }
+
+    public function setContactKeyboardOpen(bool $open): TelegramUser
+    {
+        $this->contact_keyboard_open = $open;
+
+        return $this;
+    }
 
     public function getFullName(): ?string
     {

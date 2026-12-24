@@ -100,6 +100,11 @@ services:
     App\Service\TelegramUserService:
         public: true
 
+    # Same reason: StartCommand and /phone take the «поділитися номером» keyboard away
+    # (or offer it) from their static helpers.
+    App\Telegram\ApprovePhone\Service\ContactKeyboard:
+        public: true
+
     # Same reason as above: the main menu asks it, at render time, whether the residents'
     # chat exists yet — a button leading to a chat that has not been created is worse
     # than no button.
