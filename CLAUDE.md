@@ -1589,6 +1589,14 @@ arrived by Viber/WhatsApp go in with
 `bin/console extract:import-admin <особовий> <file> [--admin=main_admin] [--dry-run]` — a panel
 upload credited to that login in the journal; the same file twice is skipped.
 
+**The витяг is the proof (24.12.2026).** Each extract is read and compared with its object
+and the person who claims it. When the owner on it is the linked «Власник», his ПІБ comes
+from it: `bin/console resident:set-name <tgId|#id> "<ПІБ>" [--account=<особовий>] [--note]
+[--dry-run]` (same `setFullName` as the panel, journalled as `--admin`). An owner proving a
+second object gets it in his owner group with `bin/console object:group-link <his особовий>
+<new особовий> [--note] [--dry-run]`, the panel's `OwnerGroupService::link`. It refuses an
+object that has its own people or another group. Same pattern for roles: `resident:set-role`.
+
 **«👥 Мешканці об'єкта» (/people, 24.12.2026).** Everyone linked to the reader's object; an
 owner (role «Власник») may take a non-owner off his object or its owner group, after a confirm.
 Removing only — adding stays the accountant's in the panel, so the bot still links nobody.
