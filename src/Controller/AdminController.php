@@ -52,6 +52,7 @@ use App\Service\DebtAnnouncer;
 use App\Service\DebtFileGuard;
 use App\Service\ImportArchive;
 use App\Service\OwnerGroupService;
+use App\Service\PersonDocumentService;
 use App\Service\ResidentUnlink;
 use App\Service\PhoneKey;
 use App\Service\PropertyRegistry;
@@ -1893,6 +1894,7 @@ class AdminController extends AbstractController
         AdminActionLogRepository $actionLog,
         ActionLogView $actionView,
         PropertyExtractService $extracts,
+        ?PersonDocumentService $personDocs = null,
     ): Response {
         $user = $repository->find($id);
 
@@ -1911,6 +1913,7 @@ class AdminController extends AbstractController
             'block' => $blockReasonResolver->resolve($account),
             'siblings' => $siblings,
             'extracts' => $account ? $extracts->forAccounts([$account, ...$siblings]) : [],
+            'personDocs' => $personDocs !== null && $this->isGranted('ROLE_ADMIN') ? $personDocs->forPerson($user) : [],
             'registry' => $registry,
             'history' => $account ? $this->statusLogRepository->findRecentForAccount($account, 10) : [],
             'roommates' => $account

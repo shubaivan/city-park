@@ -9,6 +9,8 @@ parameters:
     # «📄 Витяг» files are personal data: kept outside public/, never given a URL.
     # EXTRACTS_DIR may point elsewhere; by default they stay under var/.
     env(EXTRACTS_DIR): '%kernel.project_dir%/var/uploads/extracts'
+    # Passports and other person documents (24.12.2026): the same private store, own folder.
+    env(PERSON_DOCS_DIR): '%kernel.project_dir%/var/uploads/person-docs'
     env(POWER_REMINDERS): '0'
 
 services:
@@ -20,6 +22,7 @@ services:
             $projectDir: '%kernel.project_dir%'
             $publicDir: '%kernel.project_dir%/public'
             $extractsDir: '%env(string:EXTRACTS_DIR)%'
+            $personDocsStore: '@app.person_docs_store'
             $pavilion1PhotoFileId: '%env(string:PAVILION1_PHOTO_FILE_ID)%'
             $pavilion2PhotoFileId: '%env(string:PAVILION2_PHOTO_FILE_ID)%'
             $residentChatId: '%env(string:RESIDENT_CHAT_ID)%'
@@ -188,3 +191,9 @@ services:
     # expiry rules are testable without a database.
     App\Service\PanelLoginTokenStore:
         alias: App\Service\DoctrinePanelLoginTokenStore
+
+    # Same private file store as «📄 Витяг», pointed at the person documents' folder.
+    app.person_docs_store:
+        class: App\Service\PropertyExtractStore
+        arguments:
+            $extractsDir: '%env(string:PERSON_DOCS_DIR)%'

@@ -334,4 +334,15 @@ class AdminResidentPageTest extends KernelTestCase
         $this->assertStringNotContainsString('/extract"', $this->render($this->user(1, account: $account), $account, ['extracts' => []], 'ROLE_COMPLAINTS'));
         $this->assertStringNotContainsString('return_user', $this->render($this->user(1), null));
     }
+
+    /** A passport is the administrator's alone: the complaints role reads the card without it. */
+    public function testPersonDocumentsAreForTheAdministratorOnly(): void
+    {
+        $person = $this->user(1);
+        (new \ReflectionProperty(TelegramUser::class, 'id'))->setValue($person, 1);
+
+        $this->assertStringContainsString('🪪 Документи особи', $this->render($person, null));
+        $this->assertStringContainsString('action="/admin/users/1/docs"', $this->render($person, null));
+        $this->assertStringNotContainsString('/docs', $this->render($person, null, [], 'ROLE_COMPLAINTS'));
+    }
 }

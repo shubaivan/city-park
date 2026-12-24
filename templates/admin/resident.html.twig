@@ -359,6 +359,36 @@
                 </div>
                 {% endif %}
 
+                {# ---------- «🪪 Документи особи» (24.12.2026) ----------
+                   Passport page with the ПІБ: how we identify somebody before linking them.
+                   Owners' passports are deleted after the check; tenants' are kept. #}
+                {% if is_granted('ROLE_ADMIN') %}
+                <div class="card res-card" id="docs">
+                    <div class="card-header">🪪 Документи особи</div>
+                    <div class="card-body p-3">
+                        {% for doc in personDocs|default([]) %}
+                            <div class="mb-2 small">
+                                <b>{{ doc.typeLabel }}</b> · {{ doc.uploadedAt|date('d.m.Y H:i') }} · {{ doc.uploadedByAdmin }}
+                                · <a href="{{ path('app_admin_person_doc', {id: user.id, doc: doc.id}) }}" target="_blank" rel="noopener">👁 переглянути</a>
+                                <form method="post" action="{{ path('app_admin_person_doc_delete', {id: user.id, doc: doc.id}) }}" class="d-inline" onsubmit="return confirm('Видалити документ?');">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('person-doc-' ~ user.id) }}">
+                                    · <button class="btn btn-link btn-sm p-0 text-danger">видалити</button>
+                                </form>
+                            </div>
+                        {% else %}
+                            <div class="small text-muted mb-2">Документів немає.</div>
+                        {% endfor %}
+                        <form method="post" action="{{ path('app_admin_person_doc_upload', {id: user.id}) }}" enctype="multipart/form-data">
+                            <input type="hidden" name="_token" value="{{ csrf_token('person-doc-' ~ user.id) }}">
+                            <input type="hidden" name="type" value="passport">
+                            <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" class="form-control-file form-control-sm mb-1" required>
+                            <button class="btn btn-sm btn-success">Завантажити паспорт</button>
+                            <div class="small text-muted mt-1">Сторінка з ПІБ, PDF/JPG/PNG до 12 МБ. Паспорт власника видаляємо після перевірки, орендаря — зберігаємо.</div>
+                        </form>
+                    </div>
+                </div>
+                {% endif %}
+
                 {# ---------- conditional owners ---------- #}
                 {% if is_granted('ROLE_ADMIN') %}
                 <div class="card res-card">
