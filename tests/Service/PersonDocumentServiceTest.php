@@ -65,6 +65,17 @@ class PersonDocumentServiceTest extends TestCase
         $this->assertStringContainsString('Паспорт', $this->journal[0]['summary']);
     }
 
+    public function testATenantsLeaseContractIsAcceptedInsteadOfAPassport(): void
+    {
+        $this->assertSame(PersonDocumentService::SAVED, $this->service()->upload($this->person(), PersonDocument::TYPE_CONTRACT, $this->tmp, 'dohovir.pdf', 'main_admin'));
+        $this->assertSame('Договір оренди', PersonDocument::TYPES[PersonDocument::TYPE_CONTRACT]);
+    }
+
+    public function testAnUnknownTypeIsRefused(): void
+    {
+        $this->assertNotSame(PersonDocumentService::SAVED, $this->service()->upload($this->person(), 'diploma', $this->tmp, 'd.pdf', 'main_admin'));
+    }
+
     public function testSomethingThatIsNotADocumentIsRefused(): void
     {
         file_put_contents($this->tmp, 'not a pdf');

@@ -139,7 +139,8 @@ class EventApprovePhoneCommand extends Command
             . "тому можливості для мешканців ЖК поки закриті.\n\n"
             . 'Щоб вас прив’язали, ' . OsbbContacts::VERIFY . "\n"
             . "• <b>власникам</b>: витяг з реєстру на квартиру, паркомісце чи комірчину та фото сторінки паспорта з ПІБ;\n"
-            . "• <b>орендарям</b>: адресу квартири та фото сторінки паспорта з ПІБ — власник підтвердить вас через бот.\n\n"
+            . "• <b>орендарям</b>: адресу квартири та фото договору оренди з власником, а якщо його немає — лише першої сторінки паспорта для підтвердження ПІБ; власник підтвердить вас через бот;\n"
+            . "• <b>членам родини власника</b>: адресу квартири та фото першої сторінки паспорта; власник підтвердить вас через бот.\n\n"
             // No «натисніть /phone ще раз»: resolveAccount() links the resident on whatever
             // they open next, whether the accountant added the number to the account or
             // wrote it down as an expected resident. Pressing /phone again was never needed.

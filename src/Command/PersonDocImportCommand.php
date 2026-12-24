@@ -15,12 +15,13 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * A passport sent to us in Telegram, onto the person's card — a panel upload credited to
+ * A passport (or a tenant's lease contract) sent to us in Telegram, onto the person's card — a panel upload credited to
  * `--admin` in the journal.
  *
  *   bin/console person-doc:import 409300522 passport /tmp/p.jpg --dry-run
+ *   bin/console person-doc:import 409300522 contract /tmp/d.pdf --dry-run
  */
-#[AsCommand(name: 'person-doc:import', description: 'Attach a person document (passport) to a resident card')]
+#[AsCommand(name: 'person-doc:import', description: 'Attach a person document (passport or lease contract) to a resident card')]
 class PersonDocImportCommand extends Command
 {
     public function __construct(private TelegramUserRepository $users, private PersonDocumentService $documents)

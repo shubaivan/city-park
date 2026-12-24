@@ -8,7 +8,8 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * A person's own document, attached to their card in the panel (24.12.2026): for now the
- * passport page with the ПІБ, which is how we identify somebody before linking them.
+ * passport page with the ПІБ (or, for a tenant, the lease contract), which is how we identify
+ * somebody before linking them.
  * Owners' passports are deleted after the check; tenants' are kept. Files live in the
  * private store (`PERSON_DOCS_DIR`), never under public/.
  */
@@ -18,8 +19,10 @@ use Doctrine\ORM\Mapping as ORM;
 class PersonDocument
 {
     public const TYPE_PASSPORT = 'passport';
+    /** A tenant (or family member) may show the lease contract instead of the passport page. */
+    public const TYPE_CONTRACT = 'contract';
 
-    public const TYPES = [self::TYPE_PASSPORT => 'Паспорт'];
+    public const TYPES = [self::TYPE_PASSPORT => 'Паспорт', self::TYPE_CONTRACT => 'Договір оренди'];
 
     #[ORM\Id]
     #[ORM\GeneratedValue]

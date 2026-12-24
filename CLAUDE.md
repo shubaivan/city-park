@@ -1621,6 +1621,16 @@ person told. No owner in the bot → nobody asked, Ivan told (main_admin chat), 
 `tenant:expire` (cron hourly) drops new requests unanswered for 24 h (person + Ivan told).
 `tenant:recheck [--dry-run]` (one-time): the same question about tenants linked before; ❌
 unlinks, silence only gets listed for Ivan after 24 h; objects without an owner are skipped.
+**Family the same way (24.12.2026):** `tenant:propose <tgId> --account=<особовий> --role=family`
+(panel: the same card, «Член сім'ї» in the select) — kinds `family` / `family_recheck` in the
+same table, owner asked «… просить додати його/її як члена вашої родини до …», ✅ → role «Член
+сім'ї»; ❌, 24 h silence and `tenant:expire` exactly as for tenants. One linked person:
+`tenant:recheck --only=<tgId> [--dry-run]` (tenant or family only; refuses anybody with a
+request on that object already, whatever its status). Passport is expected but never
+checked by the code — propose only warns when «Документи особи» is empty. Tenants are asked for
+the lease contract with the owner first, and only without one for the passport's first page (to
+confirm the ПІБ); family give the passport's first page. Contract: `person-doc:import <tgId>
+contract <file>` (type «Договір оренди»).
 
 **Resident verification goes to Ivan only (24.12.2026).** Linking, roles, chat access,
 «номера немає в реєстрі», /people and removal notices say `OsbbContacts::VERIFY`

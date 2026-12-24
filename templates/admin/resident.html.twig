@@ -364,14 +364,20 @@
                    only their «Так» links them (TenantConfirmation). #}
                 {% if not account and is_granted('ROLE_ADMIN') %}
                 <div class="card res-card" id="tenant">
-                    <div class="card-header">🏠 Орендар: запит власнику</div>
+                    <div class="card-header">🏠 Орендар / член родини: запит власнику</div>
                     <div class="card-body p-3">
                         <form method="post" action="{{ path('app_admin_resident_tenant', {id: user.id}) }}">
                             <input type="hidden" name="_token" value="{{ csrf_token('tenant-' ~ user.id) }}">
                             <div class="form-row align-items-center">
                                 <div class="col-12 col-sm-8 mb-1">
                                     <select name="account_number" class="form-control form-control-sm js-object-search"
-                                            data-placeholder="обʼєкт, який орендує" required></select>
+                                            data-placeholder="обʼєкт" required></select>
+                                </div>
+                                <div class="col-12 col-sm-4 mb-1">
+                                    <select name="role" class="form-control form-control-sm">
+                                        <option value="tenant">Орендар</option>
+                                        <option value="family">Член сім'ї</option>
+                                    </select>
                                 </div>
                                 <div class="col-12 col-sm-4 mb-1">
                                     <button class="btn btn-sm btn-outline-primary btn-block">Запит власнику</button>
@@ -384,8 +390,9 @@
                 {% endif %}
 
                 {# ---------- «🪪 Документи особи» (24.12.2026) ----------
-                   Passport page with the ПІБ: how we identify somebody before linking them.
-                   Owners' passports are deleted after the check; tenants' are kept. #}
+                   Passport page with the ПІБ (a tenant may show the lease contract instead): how we
+                   identify somebody before linking them. Owners' passports are deleted after the
+                   check; tenants' are kept. #}
                 {% if is_granted('ROLE_ADMIN') %}
                 <div class="card res-card" id="docs">
                     <div class="card-header">🪪 Документи особи</div>
@@ -404,10 +411,13 @@
                         {% endfor %}
                         <form method="post" action="{{ path('app_admin_person_doc_upload', {id: user.id}) }}" enctype="multipart/form-data">
                             <input type="hidden" name="_token" value="{{ csrf_token('person-doc-' ~ user.id) }}">
-                            <input type="hidden" name="type" value="passport">
+                            <select name="type" class="form-control form-control-sm mb-1">
+                                <option value="contract">Договір оренди</option>
+                                <option value="passport">Паспорт (перша сторінка)</option>
+                            </select>
                             <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" class="form-control-file form-control-sm mb-1" required>
-                            <button class="btn btn-sm btn-success">Завантажити паспорт</button>
-                            <div class="small text-muted mt-1">Сторінка з ПІБ, PDF/JPG/PNG до 12 МБ. Паспорт власника видаляємо після перевірки, орендаря — зберігаємо.</div>
+                            <button class="btn btn-sm btn-success">Завантажити документ</button>
+                            <div class="small text-muted mt-1">PDF/JPG/PNG до 12 МБ. Орендар: спершу договір оренди з власником, а якщо його немає — лише перша сторінка паспорта для підтвердження ПІБ. Член родини: перша сторінка паспорта. Паспорт власника видаляємо після перевірки, документи орендаря — зберігаємо.</div>
                         </form>
                     </div>
                 </div>
