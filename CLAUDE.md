@@ -117,7 +117,7 @@ conversation: `interceptConversationPhoto()` checks `hasPavilionContext()` first
 request, running session, or one that ended inside `LOOKBACK_HOURS`) and, finding none,
 keeps the conversation alive and says so via its `keptNotice`. This does not weaken the
 invariant — the case it protects, a session that ended before the 20-minute cron
-materialised its request, *requires a session to exist*. Found on 02.09.2026 when filing a
+materialised its request, *requires a session to exist*. **One exception (24.12.2026): the «📎 Завантажити» extract step** (`ExtractUpload`) has no guard — while it is open, every photo and document is the extract, because an extract picture used to close pavilion obligations or vanish there. Outside that step nothing changed. Found on 02.09.2026 when filing a
 complaint with a photo instead of text threw the draft away and answered «Фото вже
 отримано» to somebody who had never booked anything. That message is now split too: "вже
 отримано" only for a resident who actually had a session.

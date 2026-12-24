@@ -19,12 +19,12 @@ use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
 /**
  * «📎 Завантажити» under one object: the next PDF or picture becomes its extract.
  *
- * **A photo here is still pavilion evidence first.** The rule every conversation in this
- * bot carries is that a photo sent while one is live must not be swallowed when it may be
- * the photo a booking owes. So a photo from somebody with a pavilion booking behind it
- * (`PhotoUploadFlow::hasPavilionContext()`) goes to the pavilion flow, and they are asked
- * to send the extract as a file; from everybody else — nearly everybody — the photo is the
- * extract. A document is never pavilion evidence and is always taken.
+ * **While this step is open, every photo and document is the extract** (Иван, 24.12.2026).
+ * It used to hand a photo to the pavilion flow whenever the sender had any booking in the
+ * last 26 h or the next 7 days — and then an extract picture could close a pavilion photo
+ * obligation, or vanish with «Фото ще зарано». The person pressed «📎 Завантажити» a moment
+ * ago; what they send next is what they meant. Pavilion obligations are untouched: outside
+ * this step a photo still goes to the pavilion flow as before.
  *
  * An album is several messages: the first file is kept and the rest of the same album is
  * passed over quietly (`albumTail`), rather than reaching the global photo handler one by
@@ -57,29 +57,6 @@ class ExtractUpload extends Conversation
     ) {
     }
 
-    /** The guard every multi-step conversation carries — see the class comment. */
-    public function __invoke(Nutgram $bot, ...$parameters): mixed
-    {
-        if (PhotoUploadFlow::isIncomingPhoto($bot) && $this->photoUploadFlow->hasPavilionContext()) {
-            try {
-                $this->photoUploadFlow->interceptConversationPhoto(
-                    $bot,
-                    $this->step,
-                    '📷 Це фото зараховано як фото альтанки — у вас є бронювання, яке на нього чекає. '
-                        . 'Витяг надішліть, будь ласка, PDF-файлом або фото «як файл», відкривши «📄 Витяг» ще раз: /extract',
-                );
-            } catch (\Throwable $e) {
-                $this->photoLogger?->error('photo interception failed outright', [
-                    'chat_id' => $bot->chatId(),
-                    'error' => $e->getMessage(),
-                ]);
-            }
-
-            return null;
-        }
-
-        return parent::__invoke($bot, ...$parameters);
-    }
 
     public function start(Nutgram $bot): void
     {

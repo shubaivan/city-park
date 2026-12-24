@@ -200,17 +200,48 @@ class ExtractUploadFlowTest extends TestCase
         $this->assertSame([['vytyah-foto.jpg']], $this->uploads);
     }
 
-    /** …but a photo a pavilion booking may be waiting for stays pavilion evidence. */
-    public function testAPhotoFromSomebodyWithABookingGoesToThePavilionFlow(): void
+    /** @return array<string, array{string}> */
+    public static function pavilionContexts(): array
+    {
+        return [
+            'an open pavilion photo obligation' => ['obligation'],
+            'a booking in the next days' => ['upcoming'],
+            'a booking that ended within 26 h' => ['recent'],
+        ];
+    }
+
+    /**
+     * The conflict found on 24.12.2026: with any pavilion context the photo used to go to the
+     * pavilion flow — an extract picture could close an obligation, or be lost. Inside the
+     * upload step it is the extract, whatever the bookings; the pavilion flow is not asked.
+     *
+     * @dataProvider pavilionContexts
+     */
+    public function testInsideTheUploadStepAPhotoIsTheExtractWhateverTheBookings(string $context): void
     {
         $this->pavilionContext = true;
-        $bot = $this->bot(['photo' => [['file_id' => 'large', 'file_unique_id' => 'u2', 'width' => 1280, 'height' => 960]]]);
+        $conversation = $this->conversation();
+        $bot = $this->bot(['photo' => [['file_id' => 'large', 'file_unique_id' => 'u2', 'width' => 1280, 'height' => 960, 'file_size' => 200_000]]]);
 
-        $this->conversation()($bot);
+        $this->step($conversation, $bot);
 
-        $this->assertTrue($this->intercepted);
-        $this->assertFalse($this->downloaded);
-        $this->assertSame([], $this->uploads);
+        $this->assertFalse($this->intercepted, $context);
+        $this->assertTrue($this->downloaded, $context);
+        $this->assertCount(1, $this->uploads, $context);
+    }
+
+    /** The same through the conversation's own entry point — nothing in front of the step takes the photo. */
+    public function testTheConversationEntryPointDoesNotHandThePhotoToThePavilionFlow(): void
+    {
+        $this->pavilionContext = true;
+        $conversation = $this->conversation();
+        (new \ReflectionProperty(Conversation::class, 'step'))->setValue($conversation, 'receive');
+        $bot = $this->bot(['photo' => [['file_id' => 'large', 'file_unique_id' => 'u2', 'width' => 1280, 'height' => 960, 'file_size' => 200_000]]]);
+
+        $conversation($bot);
+
+        $this->assertFalse($this->intercepted);
+        $this->assertCount(1, $this->uploads);
     }
 
     public function testTextIsAnsweredWithWhatIsExpected(): void
