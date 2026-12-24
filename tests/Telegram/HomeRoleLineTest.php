@@ -23,7 +23,7 @@ class HomeRoleLineTest extends TestCase
         $this->assertStringContainsString('Ваш статус ще не визначено', $line);
         $this->assertStringNotContainsString('380936583202', $line);
         $this->assertStringContainsString('(<b>власник</b>, <b>орендар</b> чи <b>член сім\'ї</b>)', $line);
-        $this->assertStringContainsString('<a href="https://t.me/shubaivan">написати</a>', $line);
+        $this->assertStringContainsString('<a href="https://t.me/shubaivan">@shubaivan</a>', $line);
     }
 
     public function testSomebodyUnlinkedIsNotConfirmedWhateverTheRole(): void

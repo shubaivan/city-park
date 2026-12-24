@@ -199,10 +199,10 @@ final class BlockReasonResolver
             if ($this->photoService->isUploadStillAllowed($blockedReq, $now)) {
                 $msg .= "Натисніть «📸 Завантажити фото» та надішліть фото — "
                     . "акаунт розблокується автоматично.\n\n"
-                    . "Якщо виникли труднощі — " . self::accountantContact();
+                    . 'Якщо виникли труднощі — ' . OsbbContacts::PHOTO_UNBLOCK . '.';
             } else {
                 $msg .= "Час для самостійного завантаження фото вже минув.\n\n"
-                    . self::accountantContact();
+                    . 'Для розблокування ' . OsbbContacts::PHOTO_UNBLOCK . '.';
             }
 
             return $msg;

@@ -74,8 +74,8 @@ class PhotoUploadInfo
         }
         if ($hasExpired) {
             $lines[] = sprintf(
-                "❌ — прострочено (минув час на завантаження — %s після блокування).\nДля розблокування зверніться:\n"
-                . OsbbContacts::ALL_LINES,
+                "❌ — прострочено (минув час на завантаження — %s після блокування).\nДля розблокування "
+                . OsbbContacts::PHOTO_UNBLOCK . '.',
                 PavilionPhotoService::uploadGraceLabel(),
             );
         }

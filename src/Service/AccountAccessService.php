@@ -75,7 +75,7 @@ class AccountAccessService
                 . OsbbContacts::askThem(),
             'photo' => "⛔ <b>Ваш акаунт заблоковано</b>\n\n"
                 . "Причина: не завантажене фото після бронювання.\n\n"
-                . OsbbContacts::askThem(),
+                . 'Для розблокування ' . OsbbContacts::PHOTO_UNBLOCK . '.',
             default => "⛔ <b>Ваш акаунт заблоковано</b>\n\n"
                 . OsbbContacts::askThem('Зверніться для уточнення причини та розблокування:'),
         }, 'block');

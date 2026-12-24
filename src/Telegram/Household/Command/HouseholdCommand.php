@@ -152,7 +152,7 @@ class HouseholdCommand
             text: sprintf(
                 "Відвʼязати <b>%s</b> від <b>%s</b>?\n\n"
                     . 'Людина більше не зможе користуватися ботом як мешканець і буде видалена з чату мешканців. '
-                    . 'Повернути привʼязку можна лише через Івана Шубу.',
+                    . 'Повернути привʼязку можна лише через ' . OsbbContacts::VERIFY_LINK . '.',
                 self::esc($target->getDisplayName()),
                 self::esc((string)$target->getAccount()?->getPlaceLabel()),
             ),

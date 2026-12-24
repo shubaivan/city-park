@@ -152,8 +152,8 @@ class StartCommand extends Command
         // Ivan only (24.12.2026): the accountant got 60 role messages in a day.
         return $label === null
             ? "👋 Добрий день! Ваш статус ще не визначено. Щоб актуалізувати свою роль (<b>власник</b>, "
-                . "<b>орендар</b> чи <b>член сім'ї</b>), напишіть Івану Шубі в Telegram: "
-                . '<a href="https://t.me/' . OsbbContacts::DEV_USERNAME . '">написати</a>' . "\n\n"
+                . "<b>орендар</b> чи <b>член сім'ї</b>), напишіть в Telegram: "
+                . OsbbContacts::VERIFY_LINK . "\n\n"
             : '👋 Добрий день! Ви — <b>' . self::esc(mb_strtolower($label)) . "</b>.\n\n";
     }
 
@@ -464,7 +464,7 @@ class StartCommand extends Command
 
         return OsbbContacts::chair() . "\n"
             . OsbbContacts::accountant() . "\n"
-            . "<i>Особові рахунки, нарахування, борги — до бухгалтера. Прив'язка до квартири та ролі — до Івана.</i>\n"
+            . "<i>Особові рахунки, нарахування, борги — до бухгалтера. Прив'язка до квартири та ролі — " . OsbbContacts::VERIFY_LINK . ".</i>\n"
             . OsbbContacts::repairs() . "\n"
             . "<i>Що зламалось у будинку і що з цим робиться — до нього, або через «🔧 Заявки».</i>\n"
             . OsbbContacts::developer() . "\n"

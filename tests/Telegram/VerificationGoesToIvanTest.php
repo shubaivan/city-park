@@ -18,6 +18,9 @@ class VerificationGoesToIvanTest extends TestCase
             'number not in the registry' => [EventApprovePhoneCommand::notFoundText()],
             'removed from the chat by the sweep' => [ResidentChatSweep::GOODBYE],
             'taken off by the owner' => [ResidentUnlink::OWNER_NOTICE],
+            'technical questions line' => [OsbbContacts::DEV_LINE],
+            'pavilion photo unblock' => [OsbbContacts::PHOTO_UNBLOCK],
+            'no role yet' => [\App\Telegram\Start\Command\StartCommand::renderWho(true, null)],
         ];
     }
 
@@ -28,5 +31,8 @@ class VerificationGoesToIvanTest extends TestCase
         $this->assertStringNotContainsString('380936583202', $text);
         $this->assertStringNotContainsString('380674704624', $text);
         $this->assertStringNotContainsString('бухгалтер', $text);
+        // Only the handle, never the name (24.12.2026).
+        $this->assertStringContainsString('>@' . OsbbContacts::DEV_USERNAME . '</a>', $text);
+        $this->assertDoesNotMatchRegularExpression('/Іван|Шуб/u', $text);
     }
 }

@@ -256,7 +256,7 @@ class PhotoUploadFlow
                 text: '⏰ <b>Час на завантаження фото минув.</b>' . "\n\n"
                     . sprintf(
                         'Фото приймається лише протягом %s після блокування. '
-                        . 'Для розблокування зверніться:' . "\n" . OsbbContacts::ALL_LINES,
+                        . 'Для розблокування ' . OsbbContacts::PHOTO_UNBLOCK . '.',
                         PavilionPhotoService::uploadGraceLabel(),
                     ),
                 parse_mode: ParseMode::HTML,

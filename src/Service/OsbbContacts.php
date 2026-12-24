@@ -28,7 +28,6 @@ class OsbbContacts
     public const CHAIR_PHONE = '+380 67 470 46 24';
 
     /** Технічні питання — розробник. He has a @username, so his line is the short one. */
-    public const DEV_NAME = 'Іван';
     public const DEV_USERNAME = 'shubaivan';
 
     /**
@@ -76,7 +75,7 @@ class OsbbContacts
      * Linking, roles, chat access, «номера немає в реєстрі» — Ivan only since 24.12.2026:
      * the accountant and the head of the ОСББ are out of resident verification.
      */
-    public const VERIFY_LINK = '<a href="https://t.me/' . self::DEV_USERNAME . '">написати</a>';
+    public const VERIFY_LINK = '<a href="https://t.me/' . self::DEV_USERNAME . '">@' . self::DEV_USERNAME . '</a>';
     public const VERIFY = 'напишіть в Telegram: ' . self::VERIFY_LINK;
 
 
@@ -88,8 +87,11 @@ class OsbbContacts
         . '<a href="tel:+380674704624">' . self::CHAIR_PHONE . '</a> · '
         . '<a href="https://t.me/+380674704624">написати</a>';
 
-    public const DEV_LINE = '🛠 ' . self::DEV_NAME . ', технічні питання — '
-        . '<a href="https://t.me/' . self::DEV_USERNAME . '">@' . self::DEV_USERNAME . '</a>';
+    /** No name, only the handle (Иван, 24.12.2026). */
+    public const DEV_LINE = '🛠 Технічні питання — ' . self::VERIFY_LINK;
+
+    /** Pavilion photo blocks past the self-unblock window (24.12.2026): only the handle. */
+    public const PHOTO_UNBLOCK = 'напишіть в Telegram: ' . self::VERIFY_LINK;
 
     public const REPAIRS_LINE = '🔧 ' . self::REPAIRS_NAME . ', відповідальний за заявки — '
         . '<a href="https://t.me/' . self::REPAIRS_USERNAME . '">@' . self::REPAIRS_USERNAME . '</a>';
