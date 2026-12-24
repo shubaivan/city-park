@@ -50,6 +50,9 @@ class DatabaseBackupCommand extends Command
     private const DEFAULT_KEEP = 14;
     /** An empty database still dumps to several KB; anything smaller is a failed dump. */
     private const MIN_DUMP_BYTES = 1024;
+    private const FILE_DIRS = ['var/uploads/extracts', 'public/uploads'];
+    private const TELEGRAM_MAX_BYTES = 49 * 1024 * 1024;
+    private const EMAIL_MAX_BYTES = 20 * 1024 * 1024;
 
     public function __construct(
         private Connection $connection,
@@ -69,6 +72,7 @@ class DatabaseBackupCommand extends Command
         $this
             ->addOption('keep', null, InputOption::VALUE_REQUIRED, 'How many dumps to keep on disk', (string)self::DEFAULT_KEEP)
             ->addOption('no-send', null, InputOption::VALUE_NONE, 'Write the dump but do not deliver it anywhere')
+            ->addOption('no-files', null, InputOption::VALUE_NONE, 'Database only, without the uploaded files archive')
             ->addOption('passphrase', null, InputOption::VALUE_REQUIRED, 'Encrypt with this passphrase (defaults to BACKUP_PASSPHRASE)');
     }
 
@@ -148,7 +152,10 @@ class DatabaseBackupCommand extends Command
         $size = (int)filesize($path);
         $io->success(sprintf('%s (%s)', $path, $this->humanSize($size)));
 
-        $pruned = $this->prune($dir, max(1, (int)$input->getOption('keep')));
+        $filesPath = $input->getOption('no-files') ? null : $this->archiveFiles($io, $dir, $stamp, $passphrase, !$input->getOption('no-send'));
+
+        $keep = max(1, (int)$input->getOption('keep'));
+        $pruned = $this->prune($dir . '/city-park-*.sql.gz*', $keep) + $this->prune($dir . '/city-park-files-*.tar.gz*', $keep);
 
         if ($pruned > 0) {
             $io->writeln(sprintf('  видалено старих копій: %d', $pruned));
@@ -162,14 +169,35 @@ class DatabaseBackupCommand extends Command
         $delivered = 0;
         $attempted = 0;
 
+        $filesSize = $filesPath !== null ? (int)filesize($filesPath) : 0;
+        $filesCaption = sprintf(
+            "🗂 <b>Бекап файлів</b> (витяги, фото) — %s%s\n\n<i>Відновлення: tar -xzf &lt;файл&gt; у каталозі проєкту</i>",
+            $this->humanSize($filesSize),
+            $passphrase !== '' ? ' · зашифровано' : '',
+        );
+
         if ($this->backupChatId !== '') {
             $attempted++;
             $delivered += $this->sendToTelegram($io, $path, $caption) ? 1 : 0;
+
+            if ($filesPath !== null) {
+                if ($filesSize <= self::TELEGRAM_MAX_BYTES) {
+                    $this->sendToTelegram($io, $filesPath, $filesCaption);
+                } else {
+                    $this->alert(sprintf('⚠️ Архів файлів %s — завеликий для Telegram, лишився на сервері.', $this->humanSize($filesSize)));
+                }
+            }
         }
 
         if ($this->backupEmail !== '') {
             $attempted++;
-            $delivered += $this->sendByEmail($io, $path, $caption) ? 1 : 0;
+            $attachments = [$path];
+
+            if ($filesPath !== null && $filesSize + (int)filesize($path) <= self::EMAIL_MAX_BYTES) {
+                $attachments[] = $filesPath;
+            }
+
+            $delivered += $this->sendByEmail($io, $attachments, $caption) ? 1 : 0;
         }
 
         // A dump that never leaves the machine it protects is not a backup. Say so loudly
@@ -243,7 +271,8 @@ class DatabaseBackupCommand extends Command
      * nobody in this system controls, and Gmail keeps it searchable long after anyone has
      * stopped thinking about backups.
      */
-    private function sendByEmail(SymfonyStyle $io, string $path, string $caption): bool
+    /** @param string[] $paths */
+    private function sendByEmail(SymfonyStyle $io, array $paths, string $caption): bool
     {
         try {
             $email = (new Email())
@@ -252,8 +281,11 @@ class DatabaseBackupCommand extends Command
                     'Бекап city-park — %s',
                     (new \DateTimeImmutable())->setTimezone(new \DateTimeZone('Europe/Kyiv'))->format('d.m.Y H:i'),
                 ))
-                ->text(strip_tags(str_replace(['<br>', '\n'], "\n", $caption)))
-                ->attachFromPath($path);
+                ->text(strip_tags(str_replace(['<br>', '\n'], "\n", $caption)));
+
+            foreach ($paths as $path) {
+                $email->attachFromPath($path);
+            }
 
             // Straight down the transport, not through MailerInterface.
             //
@@ -315,9 +347,66 @@ class DatabaseBackupCommand extends Command
         ];
     }
 
-    private function prune(string $dir, int $keep): int
+    /**
+     * The uploaded files the database only points at: the ownership extracts and the photos
+     * under public/uploads. Encrypted with the same passphrase as the dump. A failure here
+     * never costs the database backup — it is reported and the dump still goes out.
+     */
+    private function archiveFiles(SymfonyStyle $io, string $dir, string $stamp, string $passphrase, bool $alert): ?string
     {
-        $files = glob($dir . '/city-park-*.sql.gz*') ?: [];
+        $dirs = array_values(array_filter(
+            self::FILE_DIRS,
+            fn (string $relative): bool => is_dir(rtrim($this->projectDir, '/') . '/' . $relative),
+        ));
+
+        if ($dirs === []) {
+            return null;
+        }
+
+        $path = sprintf('%s/city-park-files-%s.tar.gz%s', $dir, $stamp, $passphrase !== '' ? '.enc' : '');
+        $command = sprintf(
+            'tar -C %s -czf - %s%s > %s',
+            escapeshellarg($this->projectDir),
+            implode(' ', array_map('escapeshellarg', $dirs)),
+            $passphrase !== '' ? ' | openssl enc -aes-256-cbc -pbkdf2 -pass env:BACKUP_PASSPHRASE' : '',
+            escapeshellarg($path),
+        );
+
+        $process = Process::fromShellCommandline('bash -o pipefail -c ' . escapeshellarg($command), $this->projectDir, [
+            'BACKUP_PASSPHRASE' => $passphrase,
+        ], null, 600);
+        $process->run();
+
+        if (!$process->isSuccessful() || !is_file($path) || filesize($path) === 0) {
+            @unlink($path);
+            $io->error('Архів файлів не зроблено: ' . trim($process->getErrorOutput()));
+            $this->logger->error('db:backup files archive failed', ['error' => $process->getErrorOutput()]);
+            $alert && $this->alert("⚠️ Бекап файлів (витяги, фото) НЕ зроблено.\n\n" . mb_substr(trim($process->getErrorOutput()), 0, 500));
+
+            return null;
+        }
+
+        $io->success(sprintf('%s (%s)', $path, $this->humanSize((int)filesize($path))));
+
+        return $path;
+    }
+
+    private function alert(string $text): void
+    {
+        if ($this->backupChatId === '') {
+            return;
+        }
+
+        try {
+            $this->bot->sendMessage(text: $text, chat_id: (int)$this->backupChatId);
+        } catch (\Throwable $e) {
+            $this->logger->error('db:backup alert not sent', ['error' => $e->getMessage()]);
+        }
+    }
+
+    private function prune(string $pattern, int $keep): int
+    {
+        $files = glob($pattern) ?: [];
 
         if (count($files) <= $keep) {
             return 0;
