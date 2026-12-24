@@ -1631,6 +1631,12 @@ checked by the code — propose only warns when «Документи особи�
 the lease contract with the owner first, and only without one for the passport's first page (to
 confirm the ПІБ); family give the passport's first page. Contract: `person-doc:import <tgId>
 contract <file>` (type «Договір оренди»).
+**Documents live only while the person is linked (promised publicly, 24.12.2026).**
+`PersonDocumentService::purgeFor()` deletes files + rows on every `ResidentUnlink` (panel, bot
+/people, `resident:unlink`, recheck ❌) and on a declined / expired new owner request; the
+journal names only `#id` and the type. Nightly safety net (root crontab 03:52, as www-data):
+`person-doc:purge-unlinked [--grace-hours=24] [--dry-run]` — unlinked, no pending request,
+newest document older than the grace (a passport is imported before the link).
 
 **Resident verification goes to Ivan only (24.12.2026).** Linking, roles, chat access,
 «номера немає в реєстрі», /people and removal notices say `OsbbContacts::VERIFY`

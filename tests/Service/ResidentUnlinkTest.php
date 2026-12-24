@@ -7,6 +7,7 @@ use App\Entity\TelegramUser;
 use App\Repository\TelegramUserRepository;
 use App\Service\ActionLog\AdminActionJournal;
 use App\Service\OwnerGroupService;
+use App\Service\PersonDocumentService;
 use App\Service\ResidentChatService;
 use App\Service\ResidentUnlink;
 use App\Service\TelegramUserService;
@@ -41,7 +42,7 @@ class ResidentUnlinkTest extends TestCase
         return $user;
     }
 
-    private function unlink(array $linked, ?bool $member): ResidentUnlink
+    private function unlink(array $linked, ?bool $member, ?PersonDocumentService $documents = null): ResidentUnlink
     {
         $users = $this->createMock(TelegramUserRepository::class);
         $users->method('linkedTo')->willReturn($linked);
@@ -60,6 +61,7 @@ class ResidentUnlinkTest extends TestCase
             $chat,
             $this->createMock(AdminActionJournal::class),
             new NullLogger(),
+            $documents,
         );
     }
 
@@ -117,5 +119,34 @@ class ResidentUnlinkTest extends TestCase
         $this->assertFalse($command->mayRemove($owner, $flat, $stranger));
         $this->assertFalse($command->mayRemove($family, $flat, $onParking));
         $this->assertFalse($command->mayRemove($this->person(6, $flat, null), $flat, $family));
+    }
+
+    public function testTheirDocumentsAreDeletedOnUnlink(): void
+    {
+        $tenant = $this->person(2, $this->account(7), TelegramUser::ROLE_TENANT, '380671112233');
+        $documents = $this->createMock(PersonDocumentService::class);
+        $documents->expects($this->once())->method('purgeFor')->with($tenant)->willReturn(2);
+
+        $this->unlink([$tenant], false, $documents)->unlink($this->createMock(Nutgram::class), $tenant, 'тест');
+    }
+
+    public function testNobodyLinkedMeansNothingIsDeleted(): void
+    {
+        $documents = $this->createMock(PersonDocumentService::class);
+        $documents->expects($this->never())->method('purgeFor');
+
+        $this->unlink([], false, $documents)->unlink($this->createMock(Nutgram::class), $this->person(2, null, null), 'тест');
+    }
+
+    public function testAFailedDeletionDoesNotStopTheUnlink(): void
+    {
+        $tenant = $this->person(2, $this->account(7), TelegramUser::ROLE_TENANT);
+        $documents = $this->createMock(PersonDocumentService::class);
+        $documents->method('purgeFor')->willThrowException(new \RuntimeException('disk'));
+
+        $this->unlink([$tenant], true, $documents)->unlink($this->createMock(Nutgram::class), $tenant, 'тест');
+
+        $this->assertNull($tenant->getAccount());
+        $this->assertSame([[2, ResidentChatService::MODERATION_KICK]], $this->kicked);
     }
 }

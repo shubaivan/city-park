@@ -53,6 +53,7 @@ class TenantConfirmation
         private ResidentUnlink $unlink,
         private ?ResidentChatInvites $invites = null,
         private ?LoggerInterface $logger = null,
+        private ?PersonDocumentService $documents = null,
     ) {
     }
 
@@ -271,6 +272,7 @@ class TenantConfirmation
             }
         } else {
             $this->tell($bot, $person, sprintf('❌ %s. Якщо це помилка — %s.', $what, OsbbContacts::VERIFY));
+            $this->forgetDocuments($person, 'власник не підтвердив');
         }
 
         return '❌ Зрозуміло, запит відхилено.';
@@ -291,6 +293,7 @@ class TenantConfirmation
                 ? sprintf('⌛ Власник не підтвердив вас як члена родини в <b>%s</b> протягом доби — запит знято. Якщо ви член родини власника — %s.', self::esc($place), OsbbContacts::VERIFY)
                 : sprintf('⌛ Власник не підтвердив оренду <b>%s</b> протягом доби — запит знято. Якщо ви орендуєте цей обʼєкт — %s.', self::esc($place), OsbbContacts::VERIFY));
             $this->tellIvan($bot, sprintf('⌛ Власник %s не відповів за добу — запит %s знято: %s.', $place, self::whom($request), self::who($request->getPerson())));
+            $this->forgetDocuments($request->getPerson(), 'власник не відповів за добу');
         }
 
         $unanswered = $this->requests->askedBefore([TenantRequest::KIND_RECHECK, TenantRequest::KIND_FAMILY_RECHECK], $before);
@@ -307,6 +310,20 @@ class TenantConfirmation
         }
 
         return ['expired' => count($expired), 'unanswered' => count($unanswered)];
+    }
+
+    /** A declined or expired new request leaves the person unlinked: their documents go too. */
+    private function forgetDocuments(TelegramUser $person, string $why): void
+    {
+        if ($person->getAccount() !== null || $this->requests->pendingFor($person) !== null) {
+            return;
+        }
+
+        try {
+            $this->documents?->purgeFor($person, 'bot', $why);
+        } catch (\Throwable $t) {
+            $this->logger?->warning('person documents not purged', ['user_id' => $person->getId(), 'error' => $t->getMessage()]);
+        }
     }
 
     /** «орендаря» / «члена родини» */

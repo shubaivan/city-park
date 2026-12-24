@@ -20,6 +20,7 @@ use SergiX44\Nutgram\Nutgram;
  * - **Their phone in «Родичі» of that account.** `resolveAccount()` links anybody whose
  *   number a resident of the account lists there, so leaving it would link them straight
  *   back on their next tap — or in the nightly chat sweep, which asks the same question.
+ * - **Their documents** (passport, contract): deleted, they are kept only while linked.
  * - **The residents' chat, right away.** Kick (ban + unban): they may ask again and the gate
  *   lets them in only if somebody links them again.
  *
@@ -36,6 +37,7 @@ class ResidentUnlink
         private ResidentChatService $residentChat,
         private AdminActionJournal $journal,
         private LoggerInterface $chatLogger,
+        private ?PersonDocumentService $documents = null,
     ) {
     }
 
@@ -59,6 +61,13 @@ class ResidentUnlink
             'account_id' => $from->getId(),
             'user_id' => $person->getId(),
         ]);
+
+        // Passport / contract are kept only while somebody is linked (one link per person).
+        try {
+            $this->documents?->purgeFor($person, 'bot', 'відвʼязано від обʼєкта');
+        } catch (\Throwable $t) {
+            $this->chatLogger->warning('person documents not purged on unlink', ['user_id' => $person->getId(), 'error' => $t->getMessage()]);
+        }
 
         return $this->removeFromChat($bot, $person, $why);
     }

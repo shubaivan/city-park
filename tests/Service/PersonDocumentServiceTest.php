@@ -34,15 +34,18 @@ class PersonDocumentServiceTest extends TestCase
         @unlink($this->tmp);
     }
 
-    private function service(): PersonDocumentService
+    private function service(array $held = []): PersonDocumentService
     {
         $journal = $this->createMock(AdminActionJournal::class);
         $journal->method('record')->willReturnCallback(function (array $row): void {
             $this->journal[] = $row;
         });
 
+        $repository = $this->createMock(PersonDocumentRepository::class);
+        $repository->method('forPerson')->willReturn($held);
+
         return new PersonDocumentService(
-            $this->createMock(PersonDocumentRepository::class),
+            $repository,
             $this->createMock(EntityManagerInterface::class),
             $journal,
             new PropertyExtractStore($this->dir),
@@ -95,5 +98,25 @@ class PersonDocumentServiceTest extends TestCase
 
         $this->assertSame([], glob($this->dir . '/*'));
         $this->assertStringContainsString('видалено документ', $this->journal[0]['summary']);
+    }
+
+    public function testPurgeDeletesEveryFileAndNamesNobodyInTheJournal(): void
+    {
+        $person = $this->person();
+        $this->assertSame(PersonDocumentService::SAVED, $this->service()->upload($person, PersonDocument::TYPE_PASSPORT, $this->tmp, 'pass.pdf', 'main_admin'));
+        $this->assertSame(PersonDocumentService::SAVED, $this->service()->upload($person, PersonDocument::TYPE_CONTRACT, $this->tmp, 'contract.pdf', 'main_admin'));
+        $files = glob($this->dir . '/353-*.pdf');
+        $this->assertCount(2, $files);
+        $held = array_map(static fn (string $f, string $t) => (new PersonDocument($person, $t))->setFile(basename($f), 'x.pdf', 'application/pdf', 1, '', 'main_admin'), $files, [PersonDocument::TYPE_PASSPORT, PersonDocument::TYPE_CONTRACT]);
+        $this->journal = [];
+
+        $this->assertSame(2, $this->service($held)->purgeFor($person, 'bot', 'відвʼязано'));
+
+        $this->assertSame([], glob($this->dir . '/353-*'));
+        $this->assertCount(2, $this->journal);
+        foreach ($this->journal as $row) {
+            $this->assertStringNotContainsString('Поліна', $row['summary']);
+            $this->assertStringContainsString('#353', $row['summary']);
+        }
     }
 }

@@ -7,10 +7,15 @@ use App\Entity\TelegramUser;
 use App\Repository\PersonDocumentRepository;
 use App\Service\ActionLog\AdminActionJournal;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 
 /**
  * A person's documents in the panel: same checks and private store as «📄 Витяг»
  * (PDF/JPG/PNG up to 12 MB, judged on the bytes), every upload and delete journalled.
+ *
+ * We keep them only while the person is linked to an object (promised publicly, 24.12.2026):
+ * `purgeFor()` runs on every unlink and on a declined or expired owner request, and
+ * `person-doc:purge-unlinked` sweeps whatever is left nightly. Those entries name nobody.
  */
 class PersonDocumentService
 {
@@ -24,6 +29,7 @@ class PersonDocumentService
         private EntityManagerInterface $em,
         private AdminActionJournal $journal,
         private PropertyExtractStore $personDocsStore,
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -98,6 +104,39 @@ class PersonDocumentService
         ]);
 
         return self::SAVED;
+    }
+
+    /**
+     * Every document of a person who is no longer linked: files and rows. The journal and the
+     * log carry ids and types only — no name, no file name.
+     *
+     * @return int how many were deleted
+     */
+    public function purgeFor(TelegramUser $person, string $actor, string $why): int
+    {
+        $deleted = 0;
+
+        foreach ($this->documents->forPerson($person) as $document) {
+            $id = $document->getId();
+            $label = $document->getTypeLabel();
+            $storedName = $document->getStoredName();
+
+            $this->em->remove($document);
+            $this->em->flush();
+            $this->personDocsStore->remove($storedName);
+            ++$deleted;
+
+            $this->journal->record([
+                'actor' => $actor,
+                'summary' => sprintf('Мешканець #%d: видалено документ «%s» (%s)', (int)$person->getId(), $label, $why),
+                'target_type' => 'person_document',
+                'target_id' => $id,
+                'user_id' => $person->getId(),
+            ]);
+            $this->logger?->info('person document purged', ['document_id' => $id, 'user_id' => $person->getId(), 'type' => $document->getType(), 'why' => $why]);
+        }
+
+        return $deleted;
     }
 
     public function delete(PersonDocument $document, string $admin): void

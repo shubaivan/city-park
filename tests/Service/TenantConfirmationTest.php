@@ -10,6 +10,7 @@ use App\Repository\TelegramUserRepository;
 use App\Repository\TenantRequestRepository;
 use App\Service\ActionLog\AdminActionJournal;
 use App\Service\AdminTelegramChats;
+use App\Service\PersonDocumentService;
 use App\Service\ResidentChatInvites;
 use App\Service\ResidentUnlink;
 use App\Service\TenantConfirmation;
@@ -57,7 +58,7 @@ class TenantConfirmationTest extends TestCase
         return $user;
     }
 
-    private function service(): TenantConfirmation
+    private function service(?PersonDocumentService $documents = null): TenantConfirmation
     {
         $em = $this->createMock(EntityManagerInterface::class);
         $em->method('persist')->willReturnCallback(function ($entity): void {
@@ -90,7 +91,7 @@ class TenantConfirmationTest extends TestCase
         $invites = $this->createMock(ResidentChatInvites::class);
         $invites->method('personalLink')->willReturn('https://t.me/+invite');
 
-        return new TenantConfirmation($em, $requests, $users, $accounts, $this->createMock(AdminActionJournal::class), new AdminTelegramChats('main_admin:' . self::IVAN_CHAT), $unlink, $invites);
+        return new TenantConfirmation($em, $requests, $users, $accounts, $this->createMock(AdminActionJournal::class), new AdminTelegramChats('main_admin:' . self::IVAN_CHAT), $unlink, $invites, null, $documents);
     }
 
     private function bot(): Nutgram
@@ -333,5 +334,40 @@ class TenantConfirmationTest extends TestCase
         $this->assertSame(TenantConfirmation::NOT_LINKED, $service->recheck($this->bot(), $this->person(6, TelegramUser::ROLE_FAMILY), 'main_admin'));
         $this->assertSame($first, $this->stored);
         $this->assertCount(1, $this->sent[1]);
+    }
+
+    public function testADeclinedNewRequestDeletesTheirDocuments(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $this->owners = [$owner];
+        $member = $this->person(2);
+        $documents = $this->createMock(PersonDocumentService::class);
+        $documents->expects($this->once())->method('purgeFor')->with($member);
+        $service = $this->service($documents);
+        $service->propose($this->bot(), $member, $this->flat, 'main_admin', TelegramUser::ROLE_FAMILY);
+
+        $service->decide($this->bot(), 5, $owner, false);
+    }
+
+    public function testAnExpiredRequestDeletesTheirDocuments(): void
+    {
+        $tenant = $this->person(2);
+        $this->expiredNew = [(new TenantRequest($tenant, $this->flat, TenantRequest::KIND_NEW, 'main_admin'))->markAsked()];
+        $documents = $this->createMock(PersonDocumentService::class);
+        $documents->expects($this->once())->method('purgeFor')->with($tenant);
+
+        $this->service($documents)->expire($this->bot());
+    }
+
+    public function testAConfirmedRequestKeepsTheirDocuments(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $this->owners = [$owner];
+        $documents = $this->createMock(PersonDocumentService::class);
+        $documents->expects($this->never())->method('purgeFor');
+        $service = $this->service($documents);
+        $service->propose($this->bot(), $this->person(2), $this->flat, 'main_admin');
+
+        $service->decide($this->bot(), 5, $owner, true);
     }
 }
