@@ -5,7 +5,10 @@ namespace App\Tests\Command;
 use App\Command\BotBroadcastCommand;
 use App\Entity\Account;
 use App\Entity\TelegramUser;
+use App\Repository\ScheduledSetRepository;
 use App\Repository\TelegramUserRepository;
+use App\Service\AdminTelegramChats;
+use App\Service\GuardService;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use SergiX44\Nutgram\Nutgram;
@@ -42,6 +45,8 @@ class BotBroadcastAudienceTest extends TestCase
             $this->user(2, true, TelegramUser::ROLE_TENANT),
             $this->user(3, true, null),
             $this->user(4, false, null),
+            $this->user(5, false, null),
+            $this->user(6, false, null),
         ]);
 
         $sent = [];
@@ -53,7 +58,16 @@ class BotBroadcastAudienceTest extends TestCase
             return null;
         });
 
-        (new CommandTester(new BotBroadcastCommand($bot, $users, new NullLogger(), $this->dir)))
+        (new CommandTester(new BotBroadcastCommand(
+            $bot,
+            $users,
+            new NullLogger(),
+            $this->dir,
+            new GuardService($this->createMock(ScheduledSetRepository::class), '5'),
+            null,
+            null,
+            new AdminTelegramChats('main_admin:6'),
+        )))
             ->execute(['name' => 'test-audience', 'file' => $this->dir . '/text.html', $option => true]);
 
         return $sent;
@@ -62,6 +76,11 @@ class BotBroadcastAudienceTest extends TestCase
     public function testOwnersOnly(): void
     {
         $this->assertSame([1], $this->sentTo('--owners'));
+    }
+
+    public function testUnlinkedPeopleOnlyAndNeverStaff(): void
+    {
+        $this->assertSame([4], $this->sentTo('--unlinked'));
     }
 
     public function testLinkedWithoutARoleOnly(): void

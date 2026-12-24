@@ -25,4 +25,20 @@ class AdminTelegramChats
 
         return null;
     }
+
+    /** @return list<string> every chat id listed, as strings */
+    public function chatIds(): array
+    {
+        $ids = [];
+
+        foreach (explode(',', $this->adminTelegramChats) as $pair) {
+            [, $chat] = array_pad(explode(':', trim($pair), 2), 2, '');
+
+            if (preg_match('/^-?\d+$/', $chat) === 1) {
+                $ids[] = $chat;
+            }
+        }
+
+        return $ids;
+    }
 }

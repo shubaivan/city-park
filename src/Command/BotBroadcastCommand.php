@@ -5,6 +5,10 @@ namespace App\Command;
 use App\Entity\TelegramUser;
 use App\Repository\TelegramUserRepository;
 use Psr\Log\LoggerInterface;
+use App\Service\GuardService;
+use App\Service\CleaningStaffService;
+use App\Service\ComplaintService;
+use App\Service\AdminTelegramChats;
 use SergiX44\Nutgram\Nutgram;
 use SergiX44\Nutgram\Telegram\Properties\ParseMode;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
@@ -46,6 +50,10 @@ class BotBroadcastCommand extends Command
         private TelegramUserRepository $users,
         private LoggerInterface $logger,
         private string $projectDir,
+        private ?GuardService $guards = null,
+        private ?CleaningStaffService $staff = null,
+        private ?ComplaintService $complaints = null,
+        private ?AdminTelegramChats $adminChats = null,
     ) {
         parent::__construct();
     }
@@ -60,6 +68,7 @@ class BotBroadcastCommand extends Command
             ->addOption('linked', null, InputOption::VALUE_NONE, 'Only residents linked to an object (news that concerns nobody else)')
             ->addOption('owners', null, InputOption::VALUE_NONE, 'Only linked residents with role «Власник»')
             ->addOption('no-role', null, InputOption::VALUE_NONE, 'Only linked residents whose role nobody has set yet')
+            ->addOption('unlinked', null, InputOption::VALUE_NONE, 'Only people linked to no object, staff excluded')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Count who would get it and stop');
     }
 
@@ -102,6 +111,7 @@ class BotBroadcastCommand extends Command
             : [];
 
         $targets = [];
+        $excluded = [];
 
         foreach ($this->users->findAll() as $user) {
             $chatId = (string)$user->getChatId();
@@ -131,10 +141,30 @@ class BotBroadcastCommand extends Command
                 continue;
             }
 
+            // Opened the bot, never linked (Иван, 24.12.2026): how to get linked. Staff are
+            // unlinked by design and must not be told they are missing a flat.
+            if ($input->getOption('unlinked')) {
+                if ($user->getAccount() !== null) {
+                    continue;
+                }
+
+                $why = $this->staffReason($user);
+
+                if ($why !== null) {
+                    $excluded[$why] = ($excluded[$why] ?? 0) + 1;
+
+                    continue;
+                }
+            }
+
             $targets[$chatId] = true;
         }
 
         $io->writeln(sprintf('Отримають: %d (уже надіслано раніше: %d)', count($targets), count($sent)));
+
+        foreach ($excluded as $why => $count) {
+            $io->writeln(sprintf('  не отримають (%s): %d', $why, $count));
+        }
 
         if ($input->getOption('dry-run')) {
             return Command::SUCCESS;
@@ -172,5 +202,18 @@ class BotBroadcastCommand extends Command
         $io->success(sprintf('Надіслано: %d, не доставлено: %d (заблокували бота тощо)', $ok, $failed));
 
         return Command::SUCCESS;
+    }
+
+    public function staffReason(TelegramUser $user): ?string
+    {
+        $id = (string)$user->getTelegramId();
+
+        return match (true) {
+            $this->guards?->isGuard($user) === true => 'охорона',
+            $this->staff?->staffFor($user) !== null => 'персонал (клінінг тощо)',
+            $this->complaints?->isManager($user) === true => 'керівництво ОСББ (скарги)',
+            in_array($id, $this->adminChats?->chatIds() ?? [], true) => 'адміністратори панелі',
+            default => null,
+        };
     }
 }
