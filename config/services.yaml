@@ -12,6 +12,9 @@ parameters:
     # Passports and other person documents (24.12.2026): the same private store, own folder.
     env(PERSON_DOCS_DIR): '%kernel.project_dir%/var/uploads/person-docs'
     env(POWER_REMINDERS): '0'
+    # Holidays (24.12.2026): no tenant/family request expires for an owner's silence before
+    # this Kyiv wall clock; empty = no hold.
+    env(TENANT_NO_EXPIRY_BEFORE): '2027-01-21 00:00'
 
 services:
     # default configuration for services in *this* file
@@ -26,6 +29,7 @@ services:
             $pavilion1PhotoFileId: '%env(string:PAVILION1_PHOTO_FILE_ID)%'
             $pavilion2PhotoFileId: '%env(string:PAVILION2_PHOTO_FILE_ID)%'
             $residentChatId: '%env(string:RESIDENT_CHAT_ID)%'
+            $tenantNoExpiryBefore: '%env(string:TENANT_NO_EXPIRY_BEFORE)%'
 
             $residentChatInviteLink: '%env(string:RESIDENT_CHAT_INVITE_LINK)%'
             # Forum topics of that group. Empty means «post into General», which is what

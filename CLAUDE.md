@@ -1619,6 +1619,11 @@ of the object or its owner group gets «Підтвердіть орендаря 
 (`tenant:yes|no:<id>`). ✅ → linked, role орендар, personal chat link. ❌ → request dropped,
 person told. No owner in the bot → nobody asked, Ivan told (main_admin chat), request waits.
 `tenant:expire` (cron hourly) drops new requests unanswered for 24 h (person + Ivan told).
+**Holiday hold (24.12.2026):** nothing expires before env `TENANT_NO_EXPIRY_BEFORE` (Kyiv, default
+`2027-01-21 00:00`, empty = no hold); those requests stay pending and the first run after it drops
+them. While it lasts the person's «⏳» text says «Власник може підтвердити запит до 20 січня 2027
+включно». `tenant:expire --dry-run` reports expired / held / unanswered rechecks and changes nothing.
+Unanswered rechecks are still listed for Ivan (they never unlink anybody).
 `tenant:recheck [--dry-run]` (one-time): the same question about tenants linked before; ❌
 unlinks, silence only gets listed for Ivan after 24 h; objects without an owner are skipped.
 **Family the same way (24.12.2026):** `tenant:propose <tgId> --account=<особовий> --role=family`

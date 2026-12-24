@@ -34,6 +34,8 @@ class TenantConfirmation
     public const CALLBACK = 'tenant';
     public const TIMEOUT_HOURS = 24;
 
+    private const MONTHS = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
+
     public const PROPOSED = 'proposed';
     public const NO_OWNER = 'no_owner';
     public const ALREADY_LINKED = 'already_linked';
@@ -54,6 +56,7 @@ class TenantConfirmation
         private ?ResidentChatInvites $invites = null,
         private ?LoggerInterface $logger = null,
         private ?PersonDocumentService $documents = null,
+        private string $tenantNoExpiryBefore = '',
     ) {
     }
 
@@ -171,12 +174,13 @@ class TenantConfirmation
         $this->em->flush();
 
         if (!$request->isRecheck()) {
+            $until = $this->holdUntilLabel();
             $this->tell($bot, $request->getPerson(), sprintf(
                 $request->isFamily()
                     ? '⏳ Ми надіслали власнику <b>%s</b> запит підтвердити, що ви член його родини. Щойно власник відповість, бот вам напише.'
                     : '⏳ Ми надіслали власнику <b>%s</b> запит підтвердити, що ви орендуєте цей обʼєкт. Щойно він відповість, бот вам напише.',
                 self::esc($request->getAccount()->getPlaceLabel()),
-            ));
+            ) . ($until !== null ? sprintf(' Власник може підтвердити запит до %s включно.', $until) : ''));
         }
 
         return self::PROPOSED;
@@ -278,11 +282,62 @@ class TenantConfirmation
         return '❌ Зрозуміло, запит відхилено.';
     }
 
-    /** @return array{expired: int, unanswered: int} */
-    public function expire(Nutgram $bot, ?\DateTimeInterface $now = null): array
+    /**
+     * Holidays (Ivan, 24.12.2026): nobody loses a new request for an owner's silence before
+     * `TENANT_NO_EXPIRY_BEFORE` (Kyiv wall clock, default 2027-01-21 00:00). The requests stay
+     * pending and the first run after that date drops whatever is still unanswered.
+     */
+    public function noExpiryBefore(): ?\DateTimeImmutable
+    {
+        if (trim($this->tenantNoExpiryBefore) === '') {
+            return null;
+        }
+
+        try {
+            return new \DateTimeImmutable($this->tenantNoExpiryBefore, new \DateTimeZone('Europe/Kyiv'));
+        } catch (\Throwable) {
+            $this->logger?->warning('TENANT_NO_EXPIRY_BEFORE is not a date', ['value' => $this->tenantNoExpiryBefore]);
+
+            return null;
+        }
+    }
+
+    public function isHeld(?\DateTimeInterface $now = null): bool
+    {
+        $until = $this->noExpiryBefore();
+
+        return $until !== null && ($now ?? TenantRequest::now()) < $until;
+    }
+
+    /** «20 січня 2027» — the last day an owner surely can answer, while the hold lasts. */
+    public function holdUntilLabel(?\DateTimeInterface $now = null): ?string
+    {
+        if (!$this->isHeld($now)) {
+            return null;
+        }
+
+        $last = $this->noExpiryBefore()->modify('-1 minute');
+
+        return sprintf('%d %s %s', (int)$last->format('j'), self::MONTHS[(int)$last->format('n') - 1], $last->format('Y'));
+    }
+
+    /** @return array{expired: int, unanswered: int, held: int} */
+    public function expire(Nutgram $bot, ?\DateTimeInterface $now = null, bool $dryRun = false): array
     {
         $before = \DateTime::createFromInterface($now ?? TenantRequest::now())->modify('-' . self::TIMEOUT_HOURS . ' hours');
         $expired = $this->requests->askedBefore([TenantRequest::KIND_NEW, TenantRequest::KIND_FAMILY], $before);
+        $held = 0;
+
+        if ($this->isHeld($now)) {
+            $held = count($expired);
+            $expired = [];
+        }
+
+        $unanswered = $this->requests->askedBefore([TenantRequest::KIND_RECHECK, TenantRequest::KIND_FAMILY_RECHECK], $before);
+
+        if ($dryRun) {
+            return ['expired' => count($expired), 'unanswered' => count($unanswered), 'held' => $held];
+        }
 
         foreach ($expired as $request) {
             $request->decide(TenantRequest::EXPIRED, null);
@@ -290,13 +345,11 @@ class TenantConfirmation
             $this->record($request, 'bot', 'власник не відповів за добу — запит знято');
             $place = $request->getAccount()->getPlaceLabel();
             $this->tell($bot, $request->getPerson(), $request->isFamily()
-                ? sprintf('⌛ Власник не підтвердив вас як члена родини в <b>%s</b> протягом доби — запит знято. Якщо ви член родини власника — %s.', self::esc($place), OsbbContacts::VERIFY)
-                : sprintf('⌛ Власник не підтвердив оренду <b>%s</b> протягом доби — запит знято. Якщо ви орендуєте цей обʼєкт — %s.', self::esc($place), OsbbContacts::VERIFY));
+                ? sprintf('⌛ Власник не підтвердив вас як члена родини в <b>%s</b> — запит знято. Якщо ви член родини власника — %s.', self::esc($place), OsbbContacts::VERIFY)
+                : sprintf('⌛ Власник не підтвердив оренду <b>%s</b> — запит знято. Якщо ви орендуєте цей обʼєкт — %s.', self::esc($place), OsbbContacts::VERIFY));
             $this->tellIvan($bot, sprintf('⌛ Власник %s не відповів за добу — запит %s знято: %s.', $place, self::whom($request), self::who($request->getPerson())));
             $this->forgetDocuments($request->getPerson(), 'власник не відповів за добу');
         }
-
-        $unanswered = $this->requests->askedBefore([TenantRequest::KIND_RECHECK, TenantRequest::KIND_FAMILY_RECHECK], $before);
 
         if ($unanswered !== []) {
             $lines = array_map(static fn (TenantRequest $r): string => '• ' . $r->getAccount()->getPlaceLabel() . ' — ' . self::who($r->getPerson()) . ($r->isFamily() ? ' (член родини)' : ' (орендар)'), $unanswered);
@@ -309,7 +362,7 @@ class TenantConfirmation
             $this->em->flush();
         }
 
-        return ['expired' => count($expired), 'unanswered' => count($unanswered)];
+        return ['expired' => count($expired), 'unanswered' => count($unanswered), 'held' => $held];
     }
 
     /** A declined or expired new request leaves the person unlinked: their documents go too. */

@@ -58,7 +58,7 @@ class TenantConfirmationTest extends TestCase
         return $user;
     }
 
-    private function service(?PersonDocumentService $documents = null): TenantConfirmation
+    private function service(?PersonDocumentService $documents = null, string $hold = ''): TenantConfirmation
     {
         $em = $this->createMock(EntityManagerInterface::class);
         $em->method('persist')->willReturnCallback(function ($entity): void {
@@ -91,7 +91,7 @@ class TenantConfirmationTest extends TestCase
         $invites = $this->createMock(ResidentChatInvites::class);
         $invites->method('personalLink')->willReturn('https://t.me/+invite');
 
-        return new TenantConfirmation($em, $requests, $users, $accounts, $this->createMock(AdminActionJournal::class), new AdminTelegramChats('main_admin:' . self::IVAN_CHAT), $unlink, $invites, null, $documents);
+        return new TenantConfirmation($em, $requests, $users, $accounts, $this->createMock(AdminActionJournal::class), new AdminTelegramChats('main_admin:' . self::IVAN_CHAT), $unlink, $invites, null, $documents, $hold);
     }
 
     private function bot(): Nutgram
@@ -184,9 +184,10 @@ class TenantConfirmationTest extends TestCase
         $request = (new TenantRequest($tenant, $this->flat, TenantRequest::KIND_NEW, 'main_admin'))->markAsked();
         $this->expiredNew = [$request];
 
-        $this->assertSame(['expired' => 1, 'unanswered' => 0], $this->service()->expire($this->bot()));
+        $this->assertSame(['expired' => 1, 'unanswered' => 0, 'held' => 0], $this->service()->expire($this->bot()));
         $this->assertSame(TenantRequest::EXPIRED, $request->getStatus());
-        $this->assertStringContainsString('протягом доби', $this->sent[2][0]);
+        $this->assertStringContainsString('запит знято', $this->sent[2][0]);
+        $this->assertStringNotContainsString('доби', $this->sent[2][0]);
         $this->assertArrayHasKey(self::IVAN_CHAT, $this->sent);
     }
 
@@ -225,7 +226,7 @@ class TenantConfirmationTest extends TestCase
         $request = (new TenantRequest($tenant, $this->flat, TenantRequest::KIND_RECHECK, 'main_admin'))->markAsked();
         $this->unansweredRecheck = [$request];
 
-        $this->assertSame(['expired' => 0, 'unanswered' => 1], $this->service()->expire($this->bot()));
+        $this->assertSame(['expired' => 0, 'unanswered' => 1, 'held' => 0], $this->service()->expire($this->bot()));
         $this->assertTrue($request->isPending());
         $this->assertNotNull($request->getReportedAt());
         $this->assertSame($this->flat, $tenant->getAccount());
@@ -293,7 +294,7 @@ class TenantConfirmationTest extends TestCase
         $request = (new TenantRequest($member, $this->flat, TenantRequest::KIND_FAMILY, 'main_admin'))->markAsked();
         $this->expiredNew = [$request];
 
-        $this->assertSame(['expired' => 1, 'unanswered' => 0], $this->service()->expire($this->bot()));
+        $this->assertSame(['expired' => 1, 'unanswered' => 0, 'held' => 0], $this->service()->expire($this->bot()));
         $this->assertSame(TenantRequest::EXPIRED, $request->getStatus());
         $this->assertStringContainsString('як члена родини', $this->sent[2][0]);
         $this->assertStringContainsString('члена родини знято', $this->sent[self::IVAN_CHAT][0]);
@@ -369,5 +370,51 @@ class TenantConfirmationTest extends TestCase
         $service->propose($this->bot(), $this->person(2), $this->flat, 'main_admin');
 
         $service->decide($this->bot(), 5, $owner, true);
+    }
+
+    public function testNothingExpiresBeforeTheHolidayDate(): void
+    {
+        $member = $this->person(2);
+        $request = (new TenantRequest($member, $this->flat, TenantRequest::KIND_FAMILY, 'main_admin'))->markAsked();
+        $this->expiredNew = [$request];
+        $documents = $this->createMock(PersonDocumentService::class);
+        $documents->expects($this->never())->method('purgeFor');
+        $now = new \DateTime('2027-01-20 23:59', new \DateTimeZone('Europe/Kyiv'));
+
+        $this->assertSame(['expired' => 0, 'unanswered' => 0, 'held' => 1], $this->service($documents, '2027-01-21 00:00')->expire($this->bot(), $now));
+        $this->assertTrue($request->isPending());
+        $this->assertSame([], $this->sent);
+    }
+
+    public function testFromTheHolidayDateTheUnansweredExpire(): void
+    {
+        $request = (new TenantRequest($this->person(2), $this->flat, TenantRequest::KIND_NEW, 'main_admin'))->markAsked();
+        $this->expiredNew = [$request];
+        $now = new \DateTime('2027-01-21 00:17', new \DateTimeZone('Europe/Kyiv'));
+
+        $this->assertSame(1, $this->service(null, '2027-01-21 00:00')->expire($this->bot(), $now)['expired']);
+        $this->assertSame(TenantRequest::EXPIRED, $request->getStatus());
+    }
+
+    public function testADryRunChangesAndSendsNothing(): void
+    {
+        $request = (new TenantRequest($this->person(2), $this->flat, TenantRequest::KIND_NEW, 'main_admin'))->markAsked();
+        $this->expiredNew = [$request];
+
+        $this->assertSame(1, $this->service()->expire($this->bot(), null, true)['expired']);
+        $this->assertTrue($request->isPending());
+        $this->assertSame([], $this->sent);
+    }
+
+    public function testWhileTheHoldLastsThePersonIsToldTheDeadlineNotADay(): void
+    {
+        $this->owners = [$this->person(1, TelegramUser::ROLE_OWNER, $this->flat)];
+        $service = $this->service(null, '2099-01-21 00:00');
+        $service->propose($this->bot(), $this->person(2), $this->flat, 'main_admin', TelegramUser::ROLE_FAMILY);
+
+        $this->assertStringContainsString('до 20 січня 2099 включно', $this->sent[2][0]);
+        $this->assertStringNotContainsString('доби', $this->sent[2][0]);
+        $this->assertSame('20 січня 2027', $this->service(null, '2027-01-21 00:00')->holdUntilLabel(new \DateTime('2026-12-24')));
+        $this->assertNull($this->service(null, '2027-01-21 00:00')->holdUntilLabel(new \DateTime('2027-01-22')));
     }
 }
