@@ -1603,6 +1603,11 @@ store as extracts). ROLE_ADMIN only, own security.yaml rule ahead of the complai
 upload/delete journalled. Console: `bin/console person-doc:import <tgId> passport <file>
 [--admin=main_admin] [--dry-run]`. Owners' passports are deleted after the check, tenants' kept.
 
+**Linking a verified person (24.12.2026):** `bin/console resident:link <tgId> --account=<особовий>
+--role=<owner|family|tenant> --note="…" [--move] [--quiet-person] [--dry-run]` — the panel's link
+write plus role, journalled as `--admin`; refuses if already linked there, and refuses another
+object unless `--move`. The person gets «✅ Вас привʼязано…» with a personal chat link.
+
 **Resident verification goes to Ivan only (24.12.2026).** Linking, roles, chat access,
 «номера немає в реєстрі», /people and removal notices say `OsbbContacts::VERIFY`
 («напишіть в Telegram: написати» → t.me/shubaivan). The accountant stays for debts, payments
