@@ -1603,6 +1603,9 @@ Removing only — adding stays the accountant's in the panel, so the bot still l
 Bot and panel unlink share `ResidentUnlink`: drops the link, strips that phone from «Родичі»
 of the account (otherwise `resolveAccount()` links them straight back), journals it, and kicks
 them from the residents' chat at once if they are in it.
+The same from the console, when a confirmed owner says somebody no longer lives or rents
+there: `bin/console resident:unlink <tgId> --account=<особовий> --note="…" [--dry-run]` (refuses
+an owner and anybody not linked to that object; journalled as `--admin`, default main_admin).
 
 **The uploaded spreadsheets are kept.** `ImportArchive` copies every file that arrives at
 `/admin/debt/upload` and `/admin/area/upload` into `var/import-archive/{debt,area}/`, named

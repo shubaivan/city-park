@@ -171,7 +171,7 @@ class HouseholdCommand
         if (!$kicked) {
             try {
                 $bot->sendMessage(
-                    text: sprintf('ℹ️ Власник відвʼязав вас від обʼєкта %s. Якщо це помилка — зверніться до бухгалтера ОСББ.', $place),
+                    text: sprintf(ResidentUnlink::OWNER_NOTICE, $place),
                     chat_id: (int)$target->getChatId(),
                 );
             } catch (\Throwable) {
