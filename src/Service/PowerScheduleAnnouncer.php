@@ -10,9 +10,11 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use SergiX44\Nutgram\Nutgram;
 use SergiX44\Nutgram\Telegram\Properties\ParseMode;
+use SergiX44\Nutgram\Telegram\Types\Internal\InputFile;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
 use SergiX44\Nutgram\Telegram\Types\Message\LinkPreviewOptions;
+use SergiX44\Nutgram\Telegram\Types\Message\ReplyParameters;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -24,12 +26,10 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * queue each building is in ({@see PowerQueueResolver}). The second is what lets this say
  * «3.1» without anybody having typed it — and notice the day the company moves a building.
  *
- * **One post per day, always the current one.** A change of plan posts the new version
- * with «🔄 Графік оновлено» (a notification is the point: an edit is silent, and the
- * person who read the morning version is the one who needs to know) and deletes the old
- * one, which Telegram allows for 48 hours — a schedule is never for further ahead than
- * tomorrow. Where the delete is refused the old caption is struck through instead,
- * the same fallback as the services board.
+ * **One post per day: the picture with a one-line caption.** A change of plan posts the
+ * new picture with «🔄 Графік змінено» (a notification is the point: an edit is silent,
+ * and the person who read the morning version is the one who needs to know); the old
+ * post stays (Иван, 24.12.2026).
  *
  * Silent at night (22:00–08:00 Kyiv): tomorrow's plan routinely arrives at 23:00, and a
  * buzz for 450 people at that hour is worse than reading it with the morning coffee.
@@ -83,6 +83,7 @@ class PowerScheduleAnnouncer
         private PowerQueueRepository $queues,
         private PowerSchedulePostRepository $posts,
         private PowerQueueResolver $resolver,
+        private PowerScheduleImage $image,
         private EntityManagerInterface $em,
         private LoggerInterface $logger,
         private string $projectDir,
@@ -91,7 +92,7 @@ class PowerScheduleAnnouncer
     /**
      * Read the channel and bring the topic up to date. Returns what it did, one line each.
      *
-     * With $dryRun nothing is sent or stored; the texts are returned instead.
+     * With $dryRun nothing is sent or stored; the pictures are written to var/ instead.
      *
      * @return list<string>
      */
@@ -322,13 +323,14 @@ class PowerScheduleAnnouncer
 
             $updated = $existing !== null;
             $caption = self::caption($day, $groups, $updated, $now, $target->place);
+            $png = $this->picture($day, $groups, $target);
 
             if ($dryRun) {
-                $done[] = sprintf("%s[DRY] %s\n%s", $tag, $date, $caption);
+                $done[] = sprintf("%s[DRY] %s → %s\n%s", $tag, $date, $this->preview($target, $date, $png), $caption);
                 continue;
             }
 
-            $messageId = $this->send($target, $caption, $now);
+            $messageId = $this->send($target, $png, $caption, $now);
 
             if ($messageId === null) {
                 $done[] = sprintf('%s%s: не вдалося надіслати', $tag, $date);
@@ -752,18 +754,94 @@ class PowerScheduleAnnouncer
         return trim(($h > 0 ? $h . ' год' : '') . ($m > 0 ? ' ' . $m . ' хв' : '')) ?: '0 хв';
     }
 
-    private function send(PowerTarget $target, string $text, \DateTimeImmutable $now): ?int
+    /**
+     * The picture for a day already posted without one (25.12.2026), as a reply to that post.
+     *
+     * @return list<string>
+     */
+    public function postPicture(\DateTimeImmutable $day, bool $dryRun = false): array
+    {
+        $target = $this->targets->residents();
+        $post = $this->posts->forDay($day, $target->key);
+
+        if ($post === null) {
+            return [sprintf('%s: поста немає — нічого не надсилаю.', $day->format('Y-m-d'))];
+        }
+
+        $groups = json_decode($post->getSignature(), true, flags: JSON_THROW_ON_ERROR);
+        $now = new \DateTimeImmutable('now', new \DateTimeZone(self::TZ));
+        $caption = self::pictureCaption($day, $now);
+        $png = $this->picture($day, $groups, $target);
+
+        if ($dryRun) {
+            return [sprintf('[DRY] %s → %s (відповідь на %s)', $caption, $this->preview($target, $day->format('Y-m-d'), $png), $post->getMessageId() ?? '—')];
+        }
+
+        if (!$this->isLive($target)) {
+            return ['RESIDENT_CHAT_TOPIC_POWER не налаштовано — нічого не надсилаю.'];
+        }
+
+        $messageId = $this->send($target, $png, $caption, $now, $post->getMessageId());
+
+        return [$messageId === null ? 'не вдалося надіслати' : sprintf('%s (повідомлення %d)', $caption, $messageId)];
+    }
+
+    /** «🖼 Графік на сьогодні, пт 25.12» / «🖼 Графік на сб 26.12». */
+    public static function pictureCaption(\DateTimeImmutable $day, \DateTimeImmutable $now): string
+    {
+        return $day->format('Y-m-d') === $now->format('Y-m-d')
+            ? '🖼 Графік на сьогодні, ' . self::shortDay($day)
+            : '🖼 Графік на ' . self::shortDay($day);
+    }
+
+    /** @param list<array{queue: string, houses: list<string>, outages: list<array{int, int}>}> $groups */
+    private function picture(\DateTimeImmutable $day, array $groups, PowerTarget $target): string
+    {
+        return $this->image->render(self::title($day), self::rows($groups, $target->place), 'Черкасиобленерго · t.me/pat_cherkasyoblenergo');
+    }
+
+    private function preview(PowerTarget $target, string $date, string $png): string
+    {
+        $file = $target->isResidents()
+            ? sprintf('%s/var/power-preview-%s.png', $this->projectDir, $date)
+            : sprintf('%s/var/power-preview-%s-%s.png', $this->projectDir, $target->key, $date);
+        file_put_contents($file, $png);
+
+        return $file;
+    }
+
+    /**
+     * @param list<array{queue: string, houses: list<string>, outages: list<array{int, int}>}> $groups
+     * @return list<array{label: string, outages: list<array{int, int}>}>
+     */
+    private static function rows(array $groups, ?string $place = null): array
+    {
+        return array_map(static fn (array $g) => [
+            'label' => sprintf('Черга %s · %s', $g['queue'], $place ?? self::housesLabel($g['houses'])),
+            'outages' => $g['outages'],
+        ], $groups);
+    }
+
+    /**
+     * The picture is mandatory (Иван, 25.12.2026: a day with only the text line read as
+     * «графіки перестали приходити»); the one-line text is its caption.
+     */
+    private function send(PowerTarget $target, string $png, string $caption, \DateTimeImmutable $now, ?int $replyTo = null): ?int
     {
         $hour = (int)$now->format('G');
+        $stream = fopen('php://temp', 'w+b');
+        fwrite($stream, $png);
+        rewind($stream);
 
         try {
-            $message = $this->bot->sendMessage(
-                text: $text,
+            $message = $this->bot->sendPhoto(
+                photo: InputFile::make($stream, 'svitlo.png'),
                 chat_id: (int)$target->chatId,
                 message_thread_id: $target->topic,
+                caption: $caption,
                 parse_mode: ParseMode::HTML,
                 disable_notification: $hour >= self::QUIET_FROM || $hour < self::QUIET_UNTIL,
-                link_preview_options: LinkPreviewOptions::make(is_disabled: true),
+                reply_parameters: $replyTo !== null ? ReplyParameters::make($replyTo, allow_sending_without_reply: true) : null,
             );
 
             return $message?->message_id;

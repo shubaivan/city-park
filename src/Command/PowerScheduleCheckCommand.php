@@ -29,6 +29,7 @@ class PowerScheduleCheckCommand extends Command
     protected function configure(): void
     {
         $this->addOption('dry-run', null, InputOption::VALUE_NONE, 'Render to var/ and print; send nothing');
+        $this->addOption('picture-for', null, InputOption::VALUE_REQUIRED, 'YYYY-MM-DD: post the picture of that day\'s schedule as a reply to its post');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -36,7 +37,11 @@ class PowerScheduleCheckCommand extends Command
         $io = new SymfonyStyle($input, $output);
 
         try {
-            $done = $this->announcer->run((bool)$input->getOption('dry-run'));
+            $dryRun = (bool)$input->getOption('dry-run');
+            $day = $input->getOption('picture-for');
+            $done = $day !== null
+                ? $this->announcer->postPicture(new \DateTimeImmutable($day, new \DateTimeZone('Europe/Kyiv')), $dryRun)
+                : $this->announcer->run($dryRun);
         } catch (\Throwable $e) {
             $io->error('power:schedule:check — ' . $e->getMessage());
 

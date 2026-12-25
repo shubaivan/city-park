@@ -7,12 +7,14 @@ use App\Repository\PowerQueueRepository;
 use App\Repository\PowerSchedulePostRepository;
 use App\Service\PowerQueueResolver;
 use App\Service\PowerScheduleAnnouncer;
+use App\Service\PowerScheduleImage;
 use App\Service\PowerTargets;
 use App\Service\ResidentChatService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use SergiX44\Nutgram\Nutgram;
+use SergiX44\Nutgram\Telegram\Types\Internal\InputFile;
 use SergiX44\Nutgram\Telegram\Types\Message\Message;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -42,13 +44,70 @@ class PowerTargetDeliveryTest extends TestCase
         [$residents, $group] = $this->photos;
         $this->assertSame((int)self::RESIDENTS_CHAT, $residents['chat_id']);
         $this->assertSame(self::TOPIC, $residents['message_thread_id']);
-        $this->assertStringContainsString('вимк 23:00–24:00 (1 год) · черга 3.1', $residents['text']);
-        $this->assertStringNotContainsString("\n", $residents['text']);
+        $this->assertStringContainsString('вимк 23:00–24:00 (1 год) · черга 3.1', $residents['caption']);
+        $this->assertStringNotContainsString("\n", $residents['caption']);
+        $this->assertInstanceOf(InputFile::class, $residents['photo']);
 
         $this->assertSame((int)self::GROUP_CHAT, $group['chat_id']);
         $this->assertNull($group['message_thread_id']);
-        $this->assertStringContainsString('пров. Західний', $group['text']);
-        $this->assertStringNotContainsString('буд.', $group['text']);
+        $this->assertStringContainsString('пров. Західний', $group['caption']);
+        $this->assertStringNotContainsString('буд.', $group['caption']);
+    }
+
+    public function testAPictureForADayAlreadyPostedRepliesToThatPost(): void
+    {
+        $tz = new \DateTimeZone('Europe/Kyiv');
+        $day = new \DateTimeImmutable('2026-12-25', $tz);
+        $post = (new PowerSchedulePost($day, json_encode([['queue' => '3.1', 'houses' => ['17'], 'outages' => [[1200, 1320]]]]), 2232))->setMessageId(2077);
+
+        $chat = $this->createMock(ResidentChatService::class);
+        $chat->method('isConfigured')->willReturn(true);
+        $chat->method('chatId')->willReturn(self::RESIDENTS_CHAT);
+        $chat->method('topic')->willReturn(self::TOPIC);
+
+        $posts = $this->createMock(PowerSchedulePostRepository::class);
+        $posts->method('forDay')->willReturn($post);
+
+        $sent = [];
+        $bot = $this->createMock(Nutgram::class);
+        $names = array_map(static fn (\ReflectionParameter $p) => $p->getName(), (new \ReflectionMethod(Nutgram::class, 'sendPhoto'))->getParameters());
+        $bot->expects($this->once())->method('sendPhoto')->willReturnCallback(function (...$values) use (&$sent, $names) {
+            $sent = array_combine(array_slice($names, 0, count($values)), $values);
+            $message = (new \ReflectionClass(Message::class))->newInstanceWithoutConstructor();
+            $message->message_id = 2100;
+
+            return $message;
+        });
+
+        $announcer = new PowerScheduleAnnouncer(
+            $bot,
+            $chat,
+            new PowerTargets($chat),
+            new MockHttpClient(),
+            $this->createMock(PowerQueueRepository::class),
+            $posts,
+            $this->createMock(PowerQueueResolver::class),
+            new PowerScheduleImage(dirname(__DIR__, 2)),
+            $this->createMock(EntityManagerInterface::class),
+            new NullLogger(),
+            sys_get_temp_dir(),
+        );
+
+        $done = $announcer->postPicture($day);
+
+        $this->assertStringContainsString('(повідомлення 2100)', $done[0]);
+        $this->assertSame(self::TOPIC, $sent['message_thread_id']);
+        $this->assertSame(2077, $sent['reply_parameters']->message_id);
+        $this->assertStringStartsWith('🖼 Графік на', $sent['caption']);
+    }
+
+    public function testPictureCaptionSaysTodayOnlyForToday(): void
+    {
+        $tz = new \DateTimeZone('Europe/Kyiv');
+        $now = new \DateTimeImmutable('2026-12-25 12:40', $tz);
+
+        $this->assertSame('🖼 Графік на сьогодні, пт 25.12', PowerScheduleAnnouncer::pictureCaption(new \DateTimeImmutable('2026-12-25', $tz), $now));
+        $this->assertSame('🖼 Графік на сб 26.12', PowerScheduleAnnouncer::pictureCaption(new \DateTimeImmutable('2026-12-26', $tz), $now));
     }
 
     public function testWithoutTheGroupConfiguredOnlyTheResidentsAreTouched(): void
@@ -105,6 +164,7 @@ class PowerTargetDeliveryTest extends TestCase
             $this->createMock(PowerQueueRepository::class),
             $posts,
             $this->createMock(PowerQueueResolver::class),
+            new PowerScheduleImage(dirname(__DIR__, 2)),
             $this->createMock(EntityManagerInterface::class),
             new NullLogger(),
             sys_get_temp_dir(),
@@ -124,8 +184,8 @@ class PowerTargetDeliveryTest extends TestCase
         $chat->method('topic')->willReturn(self::TOPIC);
 
         $bot = $this->createMock(Nutgram::class);
-        $names = array_map(static fn (\ReflectionParameter $p) => $p->getName(), (new \ReflectionMethod(Nutgram::class, 'sendMessage'))->getParameters());
-        $bot->method('sendMessage')->willReturnCallback(function (...$values) use ($names, $failGroup) {
+        $names = array_map(static fn (\ReflectionParameter $p) => $p->getName(), (new \ReflectionMethod(Nutgram::class, 'sendPhoto'))->getParameters());
+        $bot->method('sendPhoto')->willReturnCallback(function (...$values) use ($names, $failGroup) {
             $args = array_combine(array_slice($names, 0, count($values)), $values);
 
             if ($failGroup && ($args['chat_id'] ?? null) === (int)self::GROUP_CHAT) {
@@ -167,6 +227,7 @@ class PowerTargetDeliveryTest extends TestCase
             $queues,
             $posts,
             $this->createMock(PowerQueueResolver::class),
+            new PowerScheduleImage(dirname(__DIR__, 2)),
             $em,
             new NullLogger(),
             sys_get_temp_dir(),
