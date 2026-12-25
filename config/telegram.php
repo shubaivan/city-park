@@ -221,7 +221,7 @@ $bot->onCallbackQueryData('^people:(?:rm|ok):\d+$', \App\Telegram\Household\Comm
 $bot->onCommand('people', \App\Telegram\Household\Command\HouseholdCommand::class);
 
 // «Підтвердіть орендаря» — the owner's ✅/❌ (TenantConfirmation, 24.12.2026).
-$bot->onCallbackQueryData('^tenant:(?:yes|no):\d+$', \App\Telegram\Tenant\Command\TenantConfirmCommand::class);
+$bot->onCallbackQueryData('^tenant:(?:yes|no):\d+(?::home)?$', \App\Telegram\Tenant\Command\TenantConfirmCommand::class);
 
 // The debtors' board: the menu block is rendered by StartCommand, this is the full list.
 $bot->onCallbackQueryData(\App\Telegram\Debt\Command\DebtBoardCommand::MENU_CALLBACK, \App\Telegram\Debt\Command\DebtBoardCommand::class);

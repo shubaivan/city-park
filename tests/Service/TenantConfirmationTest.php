@@ -39,6 +39,8 @@ class TenantConfirmationTest extends TestCase
     private array $tenantsInBot = [];
     /** @var TenantRequest[] pending, never asked */
     private array $waiting = [];
+    /** @var TenantRequest[] pending, asked */
+    private array $awaiting = [];
     private Account $flat;
 
     protected function setUp(): void
@@ -75,6 +77,7 @@ class TenantConfirmationTest extends TestCase
         $requests = $this->createMock(TenantRequestRepository::class);
         $requests->method('find')->willReturnCallback(fn () => $this->stored);
         $requests->method('neverAsked')->willReturnCallback(fn () => $this->waiting);
+        $requests->method('pendingAsked')->willReturnCallback(fn () => $this->awaiting);
         $requests->method('askedBefore')->willReturnCallback(fn (array $kinds) => in_array(TenantRequest::KIND_NEW, $kinds, true) ? $this->expiredNew : $this->unansweredRecheck);
         $requests->method('pendingFor')->willReturnCallback(fn (TelegramUser $p) => $this->stored?->isPending() && $this->stored->getPerson() === $p ? $this->stored : null);
         $requests->method('wasRechecked')->willReturnCallback(fn (TelegramUser $p) => in_array($p->getId(), $this->askedBefore, true));
@@ -416,7 +419,7 @@ class TenantConfirmationTest extends TestCase
     {
         $this->owners = [$this->person(1, TelegramUser::ROLE_OWNER, $this->flat)];
         $service = $this->service(null, '2099-01-21 00:00');
-        $service->propose($this->bot(), $this->person(2), $this->flat, 'main_admin', TelegramUser::ROLE_FAMILY);
+        $service->propose($this->bot(), $this->person(2), $this->flat, 'main_admin');
 
         $this->assertStringContainsString('до 20 січня 2099 включно', $this->sent[2][0]);
         $this->assertStringNotContainsString('доби', $this->sent[2][0]);
@@ -605,5 +608,96 @@ class TenantConfirmationTest extends TestCase
         $this->assertStringContainsString('запит чекає власника', $this->sent[self::IVAN_CHAT][0]);
         $this->assertSame($this->flat, $tenant->getAccount());
         $this->assertSame(0, $this->unlinks);
+    }
+
+    public function testAnOwnedFamilyMemberIsNeverUnlinkedForSilenceEvenAfterTheHold(): void
+    {
+        $this->owners = [$this->person(1, TelegramUser::ROLE_OWNER, $this->flat)];
+        $member = $this->person(2, TelegramUser::ROLE_FAMILY, $this->flat);
+        $early = (new TenantRequest($member, $this->flat, TenantRequest::KIND_FAMILY, 'main_admin'))->markAsked();
+        $other = $this->person(3, TelegramUser::ROLE_FAMILY, $this->flat);
+        $recheck = (new TenantRequest($other, $this->flat, TenantRequest::KIND_FAMILY_RECHECK, 'main_admin'))->markAsked()->markReported();
+        $this->expiredNew = [$early];
+        $this->unansweredRecheck = [$recheck];
+
+        $result = $this->service(null, '2027-01-21 00:00')->expire($this->bot(), new \DateTime('2027-02-01 12:17', new \DateTimeZone('Europe/Kyiv')));
+
+        $this->assertSame(['expired' => 0, 'unanswered' => 0, 'held' => 0, 'unlinked' => 0, 'asked' => 0], $result);
+        $this->assertTrue($early->isPending());
+        $this->assertTrue($recheck->isPending());
+        $this->assertSame($this->flat, $member->getAccount());
+        $this->assertSame($this->flat, $other->getAccount());
+        $this->assertSame(0, $this->unlinks);
+        $this->assertSame([], $this->sent);
+    }
+
+    public function testAnOwnedTenantStillLosesTheLinkAfterTheHold(): void
+    {
+        $this->owners = [$this->person(1, TelegramUser::ROLE_OWNER, $this->flat)];
+        $tenant = $this->person(2, TelegramUser::ROLE_TENANT, $this->flat);
+        $request = (new TenantRequest($tenant, $this->flat, TenantRequest::KIND_RECHECK, 'main_admin'))->markAsked()->markReported();
+        $this->unansweredRecheck = [$request];
+
+        $result = $this->service(null, '2027-01-21 00:00')->expire($this->bot(), new \DateTime('2027-01-21 00:17', new \DateTimeZone('Europe/Kyiv')));
+
+        $this->assertSame(1, $result['unlinked']);
+        $this->assertNull($tenant->getAccount());
+    }
+
+    public function testAFamilyMemberIsNotToldADeadline(): void
+    {
+        $this->owners = [$this->person(1, TelegramUser::ROLE_OWNER, $this->flat)];
+
+        $this->service(null, '2099-01-21 00:00')->propose($this->bot(), $this->person(2), $this->flat, 'main_admin', TelegramUser::ROLE_FAMILY);
+
+        $this->assertStringNotContainsString('включно', $this->sent[2][0]);
+    }
+
+    public function testTheOwnersReplyInADmConfirmsARecheckAndSendsNothing(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $this->owners = [$owner];
+        $member = $this->person(2, TelegramUser::ROLE_FAMILY, $this->flat);
+        $this->stored = (new TenantRequest($member, $this->flat, TenantRequest::KIND_FAMILY_RECHECK, 'main_admin'))->markAsked();
+        $service = $this->service();
+
+        $this->assertStringStartsWith('[dry run]', $service->confirmByOwnerReply(5, '«Так»', 'main_admin', true));
+        $this->assertTrue($this->stored->isPending());
+
+        $done = $service->confirmByOwnerReply(5, '«Так»', 'main_admin');
+
+        $this->assertStringContainsString('підтверджено', $done);
+        $this->assertSame(TenantRequest::CONFIRMED, $this->stored->getStatus());
+        $this->assertSame($owner, $this->stored->getDecidedBy());
+        $this->assertSame($this->flat, $member->getAccount());
+        $this->assertSame([], $this->sent);
+        $this->assertStringContainsString('уже вирішено', $service->confirmByOwnerReply(5, '«Так»', 'main_admin'));
+    }
+
+    public function testTheOwnersReplyInADmLinksANewFamilyMember(): void
+    {
+        $this->owners = [$this->person(1, TelegramUser::ROLE_OWNER, $this->flat)];
+        $member = $this->person(2);
+        $this->stored = (new TenantRequest($member, $this->flat, TenantRequest::KIND_FAMILY, 'main_admin'))->markAsked();
+
+        $this->service()->confirmByOwnerReply(5, '«Так»', 'main_admin');
+
+        $this->assertSame($this->flat, $member->getAccount());
+        $this->assertSame(TelegramUser::ROLE_FAMILY, $member->getRole());
+        $this->assertSame([], $this->sent);
+    }
+
+    public function testAnOwnerSeesOnlyTheRequestsPutToHim(): void
+    {
+        $owner = $this->person(1, TelegramUser::ROLE_OWNER, $this->flat);
+        $this->owners = [$owner];
+        $mine = (new TenantRequest($this->person(2), $this->flat, TenantRequest::KIND_FAMILY, 'main_admin'))->markAsked();
+        $this->awaiting = [$mine];
+        $service = $this->service();
+
+        $this->assertSame([$mine], $service->awaitingOwner($owner));
+        $this->assertSame([], $service->awaitingOwner($this->person(3, TelegramUser::ROLE_OWNER, $this->object(99, '210018'))));
+        $this->assertSame([], $service->awaitingOwner($this->person(4, TelegramUser::ROLE_FAMILY, $this->flat)));
+        $this->assertSame([], $this->sent);
     }
 }

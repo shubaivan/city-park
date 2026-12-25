@@ -27,7 +27,9 @@ use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
  *   changes nothing and is listed for Ivan.
  * - An object with no owner in the bot: nobody is asked, Ivan is told, the request waits.
  * - **family** (same day): the same two questions about a member of the owner's family —
- *   «Так» links a new one as «Член сім'ї»; «Ні» and silence work exactly as above.
+ *   «Так» links a new one as «Член сім'ї», «Ні» works as above. Silence costs a family member
+ *   nothing once the object has an owner in the bot (Иван, 25.12.2026): the request stays
+ *   pending, also after TENANT_NO_EXPIRY_BEFORE.
  */
 class TenantConfirmation
 {
@@ -69,6 +71,31 @@ class TenantConfirmation
             $this->users->linkedTo($ids === [] ? [(int)$account->getId()] : $ids),
             static fn (TelegramUser $u): bool => $u->getRole() === TelegramUser::ROLE_OWNER,
         ));
+    }
+
+    /** @return TenantRequest[] pending requests this owner was asked and has not answered */
+    public function awaitingOwner(TelegramUser $owner): array
+    {
+        if ($owner->getRole() !== TelegramUser::ROLE_OWNER || $owner->getAccount() === null) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $this->requests->pendingAsked(),
+            fn (TenantRequest $r): bool => in_array($owner->getId(), array_map(static fn (TelegramUser $u) => $u->getId(), $this->owners($r->getAccount())), true),
+        ));
+    }
+
+    /** The ✅/❌ pair for a request; `$fromHome` brings the owner back to «Головна» after the press. */
+    public static function buttons(TenantRequest $request, bool $fromHome = false, ?string $label = null): array
+    {
+        $suffix = $fromHome ? ':home' : '';
+        $tail = $label !== null ? ' — ' . $label : '';
+
+        return [
+            InlineKeyboardButton::make('✅ Так' . $tail, callback_data: self::CALLBACK . ':yes:' . $request->getId() . $suffix),
+            InlineKeyboardButton::make('❌ Ні' . $tail, callback_data: self::CALLBACK . ':no:' . $request->getId() . $suffix),
+        ];
     }
 
     /** Why this person cannot be proposed for this object, or null. */
@@ -157,10 +184,7 @@ class TenantConfirmation
             return self::NO_OWNER;
         }
 
-        $markup = InlineKeyboardMarkup::make()->addRow(
-            InlineKeyboardButton::make('✅ Так', callback_data: self::CALLBACK . ':yes:' . $request->getId()),
-            InlineKeyboardButton::make('❌ Ні', callback_data: self::CALLBACK . ':no:' . $request->getId()),
-        );
+        $markup = InlineKeyboardMarkup::make()->addRow(...self::buttons($request));
 
         foreach ($owners as $owner) {
             try {
@@ -174,7 +198,7 @@ class TenantConfirmation
         $this->em->flush();
 
         if (!$request->isRecheck()) {
-            $until = $this->holdUntilLabel();
+            $until = $request->isFamily() ? null : $this->holdUntilLabel();
             $this->tell($bot, $request->getPerson(), sprintf(
                 $request->isFamily()
                     ? '⏳ Ми надіслали власнику <b>%s</b> запит підтвердити, що ви член його родини. Щойно власник відповість, бот вам напише.'
@@ -344,7 +368,7 @@ class TenantConfirmation
     public function expire(Nutgram $bot, ?\DateTimeInterface $now = null, bool $dryRun = false): array
     {
         $before = \DateTime::createFromInterface($now ?? TenantRequest::now())->modify('-' . self::TIMEOUT_HOURS . ' hours');
-        $expired = $this->requests->askedBefore([TenantRequest::KIND_NEW, TenantRequest::KIND_FAMILY], $before);
+        $expired = $this->withoutOwnedFamily($this->requests->askedBefore([TenantRequest::KIND_NEW, TenantRequest::KIND_FAMILY], $before));
         $held = 0;
 
         if ($this->isHeld($now)) {
@@ -355,7 +379,7 @@ class TenantConfirmation
         $recheckKinds = [TenantRequest::KIND_RECHECK, TenantRequest::KIND_FAMILY_RECHECK];
         $over = $this->holdIsOver($now);
         $unanswered = $over ? [] : $this->requests->askedBefore($recheckKinds, $before);
-        $dropped = $over ? $this->requests->askedBefore($recheckKinds, $before, false) : [];
+        $dropped = $over ? $this->withoutOwnedFamily($this->requests->askedBefore($recheckKinds, $before, false)) : [];
 
         $askable = self::isDaytime($now) ? array_values(array_filter($this->requests->neverAsked(), fn (TenantRequest $r): bool => $this->owners($r->getAccount()) !== [])) : [];
 
@@ -428,6 +452,67 @@ class TenantConfirmation
         }
 
         return ['expired' => count($expired), 'unanswered' => count($unanswered), 'held' => $held, 'unlinked' => count($dropped), 'asked' => count($askable)];
+    }
+
+    /**
+     * Family requests on an object with an owner in the bot never run out.
+     *
+     * @param TenantRequest[] $requests
+     *
+     * @return TenantRequest[]
+     */
+    private function withoutOwnedFamily(array $requests): array
+    {
+        return array_values(array_filter($requests, fn (TenantRequest $r): bool => !$r->isFamily() || $this->owners($r->getAccount()) === []));
+    }
+
+    /**
+     * An owner who answered outside the bot (a DM): Ivan records the answer, nobody gets a message.
+     *
+     * @return string what was done, or why not
+     */
+    public function confirmByOwnerReply(int $requestId, string $note, string $admin, bool $dryRun = false): string
+    {
+        $request = $this->requests->find($requestId);
+
+        if (!$request instanceof TenantRequest) {
+            return sprintf('Запиту #%d немає.', $requestId);
+        }
+
+        if (!$request->isPending()) {
+            return sprintf('Запит #%d уже вирішено (%s).', $requestId, $request->getStatus());
+        }
+
+        $person = $request->getPerson();
+        $link = !$request->isRecheck() && !self::linkedHere($request);
+
+        if ($link && $person->getAccount() !== null) {
+            return sprintf('Запит #%d: людина вже привʼязана до іншого обʼєкта — не застосовано.', $requestId);
+        }
+
+        $owners = $this->owners($request->getAccount());
+        $summary = sprintf(
+            '#%d %s: %s %s підтверджено%s',
+            $requestId,
+            $request->getAccount()->getPlaceLabel(),
+            self::whom($request),
+            html_entity_decode(strip_tags(self::who($person)), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+            $link ? ' і привʼязано' : '',
+        );
+
+        if ($dryRun) {
+            return '[dry run] ' . $summary;
+        }
+
+        if ($link) {
+            $person->setAccount($request->getAccount())->setRole($request->getRole());
+        }
+
+        $request->decide(TenantRequest::CONFIRMED, count($owners) === 1 ? $owners[0] : null);
+        $this->em->flush();
+        $this->record($request, $admin, 'власник підтвердив у ЛС: ' . $note);
+
+        return $summary;
     }
 
     /** Owners are not woken: a waiting request goes out between 09:00 and 21:00 Kyiv. */

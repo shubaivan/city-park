@@ -40,6 +40,16 @@ class TenantRequestRepository extends ServiceEntityRepository
             ->getQuery()->getResult();
     }
 
+    /** @return TenantRequest[] pending and already put to the owners */
+    public function pendingAsked(): array
+    {
+        return $this->createQueryBuilder('r')
+            ->andWhere('r.status = :s')->setParameter('s', TenantRequest::PENDING)
+            ->andWhere('r.asked_at IS NOT NULL')
+            ->orderBy('r.id', 'ASC')
+            ->getQuery()->getResult();
+    }
+
     /**
      * @param string[] $kinds
      *

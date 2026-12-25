@@ -15,6 +15,8 @@ use App\Service\DebtBoardService;
 use App\Service\GuardService;
 use App\Service\SchedulePavilionService;
 use App\Service\TelegramUserService;
+use App\Service\TenantConfirmation;
+use App\Entity\TenantRequest;
 use App\Telegram\ApprovePhone\Service\ContactKeyboard;
 use App\Telegram\Guard\Command\GuardCommand;
 use App\Telegram\Guard\Command\GuardPanelLoginCommand;
@@ -61,8 +63,13 @@ class StartCommand extends Command
                 . 'Оберіть:';
             $markup = self::cleaningMenuMarkup();
         } else {
-            $text = self::whoLine($bot, $account) . self::header($bot, $account) . self::phoneHint($bot, $account) . self::chairBlock($account) . self::debtBlock($bot, $account) . self::countersLine($bot, $account) . self::menuPointer($bot, $account);
+            $awaiting = self::awaitingOwner($bot, $account);
+            $text = self::whoLine($bot, $account) . self::renderAwaiting($awaiting) . self::header($bot, $account) . self::phoneHint($bot, $account) . self::chairBlock($account) . self::debtBlock($bot, $account) . self::countersLine($bot, $account) . self::menuPointer($bot, $account);
             $markup = self::mainMenuMarkup($bot, $account);
+
+            foreach (self::awaitingRows($awaiting) as $row) {
+                $markup->addRow(...$row);
+            }
         }
 
         if ($edit) {
@@ -82,6 +89,56 @@ class StartCommand extends Command
             parse_mode: ParseMode::HTML,
             reply_markup: ($markup->inline_keyboard ?? []) === [] ? null : $markup,
         );
+    }
+
+    /**
+     * Requests the owner was asked about and has not answered stay on «Головна» with the
+     * same ✅/❌ until he does (Иван, 25.12.2026). Rendered only when he opens it.
+     *
+     * @return TenantRequest[]
+     */
+    private static function awaitingOwner(Nutgram $bot, ?Account $account): array
+    {
+        if (!$account instanceof Account) {
+            return [];
+        }
+
+        try {
+            $user = $bot->getContainer()->get(TelegramUserService::class)->getCurrentUser();
+
+            return $user instanceof TelegramUser ? $bot->getContainer()->get(TenantConfirmation::class)->awaitingOwner($user) : [];
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /** @param TenantRequest[] $requests */
+    public static function renderAwaiting(array $requests): string
+    {
+        $lines = array_map(static fn (TenantRequest $r): string => sprintf(
+            '%s Чекає вашого підтвердження: <b>%s</b> — %s',
+            $r->isFamily() ? '👪' : '🏠',
+            self::esc($r->getPerson()->getFullName() ?? $r->getPerson()->getDisplayName()),
+            $r->isFamily() ? 'член родини' : 'орендар',
+        ), $requests);
+
+        return $lines === [] ? '' : implode("\n", $lines) . "\n\n";
+    }
+
+    /**
+     * @param TenantRequest[] $requests
+     *
+     * @return list<list<InlineKeyboardButton>>
+     */
+    public static function awaitingRows(array $requests): array
+    {
+        $several = count($requests) > 1;
+
+        return array_map(static fn (TenantRequest $r): array => TenantConfirmation::buttons(
+            $r,
+            true,
+            $several ? ($r->getPerson()->getFullName() ?? $r->getPerson()->getDisplayName()) : null,
+        ), $requests);
     }
 
     /**

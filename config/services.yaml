@@ -132,6 +132,9 @@ services:
     # static helpers can only reach services the bot container exposes.
     App\Repository\ComplaintRepository:
         public: true
+    # «👪 Чекає вашого підтвердження» on an owner's «Головна» — the same render-time lookup.
+    App\Service\TenantConfirmation:
+        public: true
 
     # And once more for «🛠 Послуги (7)»: the menu asks it how many offers are live at
     # render time. Private, it would be inlined away and the button would silently lose
