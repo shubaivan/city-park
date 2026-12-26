@@ -62,7 +62,7 @@ class GuestPassShareTest extends KernelTestCase
         $bot = FakeNutgram::instance();
         $bot->getContainer()->delegate(self::getContainer());
         $bot->willReceive(true);
-        $bot->willReceive(['id' => 42, 'is_bot' => true, 'first_name' => 'City Park', 'username' => 'che_city_park_bot']);
+        $bot->willReceive(FakeBotIdentity::getMe());
         $bot->willReceive(['message_id' => 7, 'date' => time(), 'chat' => ['id' => 777111, 'type' => 'private']]);
 
         $command = new GuestPassCommand($passes, $users);
