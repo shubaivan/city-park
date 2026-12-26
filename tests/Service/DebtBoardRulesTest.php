@@ -146,9 +146,9 @@ class DebtBoardRulesTest extends TestCase
         $this->assertStringContainsString('🥇 буд. 23, кв. 134', $block);
         $this->assertStringContainsString('🥈 буд. 23, кв. 89', $block);
         $this->assertStringContainsString('🥉 буд. 23, кв. 76', $block);
-        $this->assertStringContainsString('4️⃣ буд. 23, кв. 85', $block);
-        $this->assertStringContainsString('5️⃣ буд. 23, кв. 59', $block);
-        // Sixth place is in the total and the full report, but not on the podium.
+        // Fourth place and below are in the count and the full report, but not on the podium.
+        $this->assertStringNotContainsString('кв. 85', $block);
+        $this->assertStringNotContainsString('кв. 59', $block);
         $this->assertStringNotContainsString('кв. 39', $block);
     }
 

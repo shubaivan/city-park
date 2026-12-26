@@ -37,11 +37,10 @@ use App\Repository\AccountRepository;
 class DebtBoardService
 {
     /**
-     * Three was the first shape; the head of the ОСББ asked for five — a podium of three
-     * lets the fourth-largest debtor feel comfortably out of shot, and on prod the drop
-     * from 3rd to 5th place is 5 402 → 2 500 грн, still real money.
+     * Three was the first shape; the head of the ОСББ asked for five, and on 26.12.2026
+     * Ivan took it back to three — five lines took too much of Головна.
      */
-    public const TOP_SIZE = 5;
+    public const TOP_SIZE = 3;
 
     private const MEDALS = ['🥇', '🥈', '🥉'];
 
